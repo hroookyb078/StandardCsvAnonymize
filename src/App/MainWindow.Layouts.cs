@@ -1,0 +1,184 @@
+using System.Windows;
+using System.Windows.Controls;
+using StandardCsvAnonymize.Core;
+using StandardCsvAnonymize.Infrastructure;
+using Microsoft.Win32;
+
+namespace StandardCsvAnonymize.App;
+
+public partial class MainWindow
+{
+    private void RenderLibrary(Guid? select = null)
+    {
+        var items = _library.Layouts.Select(l => new LayoutView(l,
+            _work.Data != null && l.Matches(_work.Data.Headers))).OrderByDescending(v => v.IsMatch).ToArray();
+        Layouts.ItemsSource = items;
+        Layouts.SelectedItem = items.FirstOrDefault(item => item.Layout.Id == select);
+        Layouts.IsEnabled = items.Length > 0;
+        Layouts.ToolTip = items.Length == 0 ? "保存済みの設定はありません。" : "一致：同じ列順で復元　流用：同名の列を候補として読み込み";
+        string warning = _library.Unreadable == 0 ? "" :
+            $"読み込めないレイアウトが {_library.Unreadable} 件あります。保存先の JSON を確認してください。";
+        LibraryPanel.Populate(items, warning, _work.Loaded, select);
+        if (warning != "") Status.Text = warning;
+        RefreshActions();
+    }
+
+    private async Task LoadLibrary(Guid? select = null)
+    {
+        var store = Store;
+        _library = await Task.Run(() => store.Read());
+        RenderLibrary(select ?? _work.Active?.Id);
+    }
+
+    private async void RefreshLibrary() => await Execute("一覧を読み込み中", async (_, _) =>
+    {
+        Status.Text = "レイアウト一覧を更新しました。";
+        await LoadLibrary();
+    });
+
+    private void LayoutSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_started) RefreshActions();
+    }
+
+    private void UseLayout(object sender, RoutedEventArgs e)
+    {
+        if (Layouts.SelectedItem is LayoutView view) Apply(view.Layout);
+    }
+
+    private void DetachLayout(object sender, RoutedEventArgs e)
+    {
+        if (_work.Data is not { } data || !CanDiscard()) return;
+        _work.Load(data);
+        Layouts.SelectedIndex = -1;
+        ResetFields();
+        Status.Text = "適用を解除しました。全列が未設定です。保存済みレイアウトは変更していません。";
+    }
+
+    private void Apply(Layout layout)
+    {
+        if (_work.Data == null || !CanDiscard()) return;
+        _work.Apply(layout);
+        WorkTab.IsChecked = true;
+        Layouts.SelectedValue = layout.Id;
+        ResetFields();
+        Status.Text = _work.Active != null ? "一致する列設定を復元しました。変換後の値を確認してください。" :
+            $"候補 {_work.Candidates} 列（保持 {_work.Kept} 列）　新規 {_work.Fields.Count(f => f.Setting.Origin == Origin.New)} 列" +
+            $"　重複・競合 {_work.Fields.Count(f => f.Setting.Origin == Origin.Conflict)} 列。候補を確認して承認してください。";
+    }
+
+    private void NewLayout(object sender, RoutedEventArgs e)
+    {
+        if (!SaveNew.IsEnabled) return;
+        if (_dialogs.AskName("レイアウトを新規保存", "", "レイアウト名\nヘッダーと固定値は設定ファイルに保存されます。") is { } name)
+            SaveLayout(name, null);
+    }
+
+    private void UpdateLayout(object sender, RoutedEventArgs e)
+    {
+        if (_work.Active is { } previous && Confirm($"「{previous.Name}」を現在の列設定で更新しますか？"))
+            SaveLayout(previous.Name, previous);
+    }
+
+    private async void SaveLayout(string name, Layout? previous)
+    {
+        await Execute("設定を保存中", async (_, _) =>
+        {
+            var layout = Mapping.Create(name, _work.Data!.Headers, _work.Plan(), previous?.Id);
+            var store = Store;
+            await Task.Run(() => store.Save(layout, previous));
+            _work.Attach(layout);
+            Status.Text = "レイアウトを保存しました。";
+            await LoadLibrary(layout.Id);
+        });
+    }
+
+    private async void CopyLayout(Layout original, bool rename)
+    {
+        string? name = _dialogs.AskName(rename ? "レイアウト名を変更" : "レイアウトを複製",
+            rename ? original.Name : original.Name + " のコピー");
+        if (name == null) return;
+        await Execute("設定を保存中", async (_, _) =>
+        {
+            var layout = original with { Name = name, Id = rename ? original.Id : Guid.NewGuid(), SavedAt = DateTimeOffset.UtcNow };
+            var store = Store;
+            await Task.Run(() => store.Save(layout, rename ? original : null));
+            if (rename && _work.Active?.Id == original.Id) _work.Renamed(layout);
+            Status.Text = rename ? "名前を変更しました。" : "レイアウトを複製しました。";
+            await LoadLibrary(layout.Id);
+        });
+    }
+
+    private async void DeleteLayout(Layout layout)
+    {
+        if (!Confirm($"「{layout.Name}」を削除しますか？\nこの操作は取り消せません。", "レイアウトの削除")) return;
+        await Execute("削除中", async (_, _) =>
+        {
+            var store = Store;
+            await Task.Run(() => store.Delete(layout));
+            if (_work.Active?.Id == layout.Id) _work.Attach(null);
+            Status.Text = "レイアウトを削除しました。";
+            await LoadLibrary();
+        });
+    }
+
+    private async void ExportLayout(Layout layout)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "レイアウトをエクスポート", Filter = "レイアウト (*.json)|*.json",
+            FileName = "masking-rules.json", DefaultExt = ".json", OverwritePrompt = false, AddToRecent = false
+        };
+        if (_dialogs.Choose(dialog) is not { } path) return;
+        await Execute("設定を書き出し中", async (_, _) =>
+        {
+            var destination = new Destination(path);
+            if (destination.Exists && !Confirm("既存の JSON ファイルを上書きしますか？")) return;
+            var store = Store;
+            await Task.Run(() => store.Export(layout, destination, destination.Exists));
+            Status.Text = "設定をエクスポートしました。共有前にヘッダー名・固定値を確認してください。";
+        });
+    }
+
+    private async void ImportLayout()
+    {
+        var dialog = new OpenFileDialog { Title = "レイアウトをインポート", Filter = "レイアウト (*.json)|*.json", AddToRecent = false };
+        if (_dialogs.Choose(dialog) is not { } path) return;
+        await Execute("設定を検証中", async (_, _) =>
+        {
+            var input = await Task.Run(() => LayoutStore.Import(path));
+            var name = _dialogs.AskName("新しいレイアウトとしてインポート", input.Name,
+                $"{input.Columns.Length} 列中「保持」が {input.Columns.Count(c => c.Method == Method.Keep)} 列あります。\n信頼できる設定だけを読み込んでください。\n\nレイアウト名");
+            if (name == null) return;
+            var layout = input with { Name = name, Id = Guid.NewGuid(), SavedAt = DateTimeOffset.UtcNow };
+            var store = Store;
+            await Task.Run(() => store.Save(layout));
+            Status.Text = "設定をインポートしました。処理方法とパラメーターを確認してください。";
+            await LoadLibrary(layout.Id);
+        });
+    }
+
+    private async void SavePreferences(Preferences value)
+    {
+        bool filterChanges = _work.Loaded && OnlyPersonal.IsChecked == true &&
+            !(value.PersonalItems ?? PersonalNames.Defaults).SequenceEqual(_settings.PersonalItems ?? PersonalNames.Defaults);
+        if (filterChanges && Editor.HasDraft &&
+            !Confirm("要注意の絞り込みを更新すると、反映前の列設定が破棄されます。続けますか？")) return;
+        await Execute("設定を保存中", async (_, _) =>
+        {
+            var library = await Task.Run(() =>
+            {
+                var items = new LayoutStore(value.LayoutFolder).Read();
+                _profile.Save(value);
+                return items;
+            });
+            if (value.LayoutFolder != _settings.LayoutFolder && _work.Active != null) _work.Attach(null);
+            _settings = value;
+            _work.ConfigureNames(value.PersonalItems);
+            if (filterChanges) BuildTable((Fields.SelectedItem as FieldView)?.Number);
+            _library = library;
+            Status.Text = "設定を保存しました。";
+            RenderLibrary(_work.Active?.Id);
+        });
+    }
+}

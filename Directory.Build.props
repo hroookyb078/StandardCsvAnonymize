@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DebugType>embedded</DebugType>
+    <Version>0.3.0</Version>
+    <Company>StandardCsvAnonymize</Company>
+    <Product>StandardCsvAnonymize</Product>
+  </PropertyGroup>
+</Project>

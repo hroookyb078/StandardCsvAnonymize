@@ -1,0 +1,42 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace StandardCsvAnonymize.Core;
+
+// Owned by the window, independent of all serializable rules and layouts.
+public sealed class SessionKey : IDisposable
+{
+    private const int Size = 32;
+    private readonly byte[] _bytes = RandomNumberGenerator.GetBytes(Size);
+    private bool _disposed;
+
+    public static bool IsValid(string text) => text.Length == 2 * Size && text.All(char.IsAsciiHexDigit);
+
+    public string Reveal()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return Convert.ToHexStringLower(_bytes);
+    }
+
+    public void Restore(string text)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsValid(text)) throw new UserError("秘密鍵は半角の16進数で64桁入力してください。");
+        Convert.FromHexString(text, _bytes, out _, out _);
+    }
+
+    public string Hash(string value)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (value.Length == 0) return "";
+        byte[] message = Encoding.UTF8.GetBytes(value);
+        try { return Convert.ToHexStringLower(HMACSHA256.HashData(_bytes, message)); }
+        finally { CryptographicOperations.ZeroMemory(message); }
+    }
+
+    public void Dispose()
+    {
+        CryptographicOperations.ZeroMemory(_bytes);
+        _disposed = true;
+    }
+}

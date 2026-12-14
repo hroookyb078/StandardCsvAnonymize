@@ -1,0 +1,86 @@
+<Window x:Class="StandardCsvAnonymize.App.HelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ヘルプ ｜ ふつうのCSVマスキング" Width="954" Height="720" MinWidth="740" MinHeight="460"
+        FontFamily="Yu Gothic UI, Meiryo UI" FontSize="14" Foreground="{StaticResource Ink}"
+        Background="White" WindowStartupLocation="CenterOwner" UseLayoutRounding="True"
+        ShowInTaskbar="False" PreviewKeyDown="Shortcut">
+    <Grid Background="White">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="204"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+        <Border Background="{StaticResource Canvas}" BorderBrush="{StaticResource Outline}" BorderThickness="0,0,1,0" Padding="12,22,12,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="8,0,0,22">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Background="{StaticResource Accent}" CornerRadius="7" Width="32" Height="32">
+                            <Path Stroke="White" StrokeThickness="1.6" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="M1,1 H8 L11,3 L14,1 H21 V16 H14 L11,18 L8,16 H1 Z M11,3 V18"/>
+                        </Border>
+                        <TextBlock Text="ヘルプ" FontSize="20" Style="{StaticResource Heading}" Margin="9,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="ふつうのCSVマスキング" Margin="0,9,0,0" Style="{StaticResource Note}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <TextBlock Text="メイン画面を操作しながら&#10;参照できます。" Style="{StaticResource Note}" Margin="8,0,0,10"/>
+                    <Button Content="閉じる   Esc" Click="CloseGuide"/>
+                </StackPanel>
+                <ListBox x:Name="Topics" Background="Transparent" BorderThickness="0" SelectionChanged="Navigate"
+                         AutomationProperties.Name="ヘルプの目次" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Tile" Background="Transparent" Margin="0,2" Padding="12,10" CornerRadius="6">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Tile" Property="Background" Value="#E6EDF2"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Tile" Property="Background" Value="{StaticResource Mint}"/>
+                                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+            </DockPanel>
+        </Border>
+        <ScrollViewer x:Name="Reader" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32,26,32,24" MaxWidth="840">
+                <TextBlock x:Name="Kicker" Foreground="{StaticResource Accent}" FontSize="12" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource Heading}" TextWrapping="Wrap" FontSize="23" Margin="0,5,0,17"/>
+                <Border Background="#ECF7F4" CornerRadius="8" Padding="17,14">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource Accent}" FontSize="15"/>
+                        <TextBlock Text="{Binding Emphasis}" FontWeight="Bold" TextWrapping="Wrap"
+                                   Margin="0,7,0,0" Visibility="{Binding HasEmphasis, Converter={StaticResource BoolVisibility}}"/>
+                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" LineHeight="23" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Sections}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="#E2E9ED" BorderThickness="0,0,0,1" Padding="0,17,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Body}" TextWrapping="Wrap" LineHeight="24" Margin="0,5,0,0" Foreground="#354F62"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

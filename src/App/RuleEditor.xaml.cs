@@ -1,0 +1,216 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using StandardCsvAnonymize.Core;
+
+namespace StandardCsvAnonymize.App;
+
+public partial class RuleEditor : UserControl
+{
+    private bool _loading = true;
+    private FieldView? _first;
+    private Rule _rule = Rule.Unset;
+    internal SessionKey Session { get; set; } = null!;
+    internal bool KeyChanged => !string.Equals(Secret.Text, Session.Reveal(), StringComparison.OrdinalIgnoreCase);
+
+    internal void ClearSecret()
+    {
+        _loading = true;
+        Secret.Clear();
+    }
+    public bool HasDraft { get; private set; }
+    public event Action<Rule>? Submitted;
+    public event Action? DraftChanged;
+    public event Action? RevertRequested;
+
+    public RuleEditor()
+    {
+        InitializeComponent();
+        DatePrecision.ItemsSource = Enum.GetValues<DateUnit>().Select(x => new Choice<DateUnit>(x, x.Caption()));
+        AddressPrecision.ItemsSource = Enum.GetValues<AddressLevel>().Select(x => new Choice<AddressLevel>(x, x.Caption()));
+        RoundMode.ItemsSource = Enum.GetValues<Rounding>().Select(x => new Choice<Rounding>(x, x.Caption()));
+        Methods.ItemsSource = Enum.GetValues<Method>().Select(m => new Choice<Method>(m, m.Caption()));
+        SelectFields([]);
+    }
+
+    public void SelectFields(FieldView[] selected)
+    {
+        _loading = true;
+        _first = selected.FirstOrDefault();
+        IsEnabled = _first != null;
+        Title.Text = selected.Length switch
+        {
+            0 => "列を選択",
+            1 => $"{_first!.Number}.  {_first.Header}",
+            _ => $"{selected.Length} 列を一括設定"
+        };
+        Title.ToolTip = Title.Text;
+        OriginText.Text = selected.Length switch
+        {
+            0 => "左の一覧から設定する列を選んでください。",
+            1 => _first!.Status + (_first.Candidate ? "　反映するとこの候補を承認します。" : ""),
+            _ => "選択した全列に同じ処理を適用します。"
+        };
+        Before.Text = _first?.Before ?? "—";
+        var current = selected.Length == 1 ? _first!.Setting.Rule : Rule.Unset;
+        Methods.SelectedValue = current.Method;
+        LoadOptions(current.Method, current.Parameters);
+        _loading = false;
+        HasDraft = false;
+        ValidateDraft();
+    }
+
+    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    private void LoadOptions(Method method, Parameters p)
+    {
+        CharacterBox.Visibility = Show(method is Method.MaskCharacters or Method.Partial or Method.ReplaceDigits);
+        KeepCounts.Visibility = Show(method == Method.Partial);
+        ValueBox.Visibility = Show(method is Method.FixedDate or Method.FixedValue);
+        RegexBox.Visibility = Show(method == Method.RegexReplace);
+        DateBox.Visibility = Show(method == Method.RoundDate);
+        AddressBox.Visibility = Show(method == Method.TrimAddress);
+        NumberBox.Visibility = Show(method == Method.RoundNumber);
+        KeyBox.Visibility = Show(method == Method.HmacSha256);
+        Pattern.Text = p.Pattern ?? "";
+        Replacement.Text = p.Replacement ?? "";
+        DatePrecision.SelectedValue = p.DateUnit ?? DateUnit.Month;
+        AddressPrecision.SelectedValue = p.AddressLevel ?? AddressLevel.Prefecture;
+        RoundMode.SelectedValue = p.Rounding ?? Rounding.Down;
+        Digits.Text = (p.Digits ?? 1).ToString();
+        Secret.Text = method == Method.HmacSha256 ? Session.Reveal() : "";
+        ValueLabel.Text = method == Method.FixedDate ? "日付（yyyy/MM/dd）" : "固定値";
+        Character.Text = p.Character ?? (method == Method.ReplaceDigits ? "0" : "＊");
+        Prefix.Text = (p.Prefix ?? 0).ToString();
+        Suffix.Text = (p.Suffix ?? 4).ToString();
+        Fixed.Text = p.Value ?? (method == Method.FixedDate ? "2000/01/01" : "");
+        IncludeEmpty.IsChecked = p.ReplaceEmpty == true;
+        Hint.Text = method switch
+        {
+            Method.Keep => "元の値をそのまま出力します。個人情報にご注意ください。",
+            Method.Blank => "列を残し、すべての値を空欄にします。",
+            Method.ReplaceDigits => "全角を含む数字を置換します。数字以外の文字は残ります。",
+            Method.MaskCharacters => "絵文字や結合文字は書記素単位で数えます。",
+            Method.Partial => "指定部分は元のまま残ります。保持数の合計以下の短い値は全体を伏せます。",
+            Method.FixedValue => "固定値はレイアウトに保存されます。",
+            Method.FixedDate => "元の値が日付でない場合も置換します。",
+            Method.RegexReplace => @"例：\d+ を *** に置換。$1 でグループを参照できます。一致しない部分は残ります。",
+            Method.RoundDate => "西暦の年月日を年初・月初・当日にそろえ、時刻を除きます。判別できないときは出力を中止します。",
+            Method.TrimAddress => "先頭の郵便番号と指定範囲より後の部分を削除します。判別できないときは出力を中止します。",
+            Method.RoundNumber => "数値ごとに上位の有効桁を残します。例：58歳 → 50歳（上1桁・繰り下げ）。単位や文字は残ります。",
+            Method.HmacSha256 => "全ファイルと全列で同じ鍵を使用します。鍵は自動生成し、アプリ終了時に破棄します。空欄は空欄のままです。",
+            _ => "保持する列も明示的に設定してください。"
+        };
+    }
+
+    private void MethodChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || Methods.SelectedValue is not Method method) return;
+        _loading = true;
+        LoadOptions(method, new());
+        _loading = false;
+        Edited(sender, e);
+    }
+
+    internal void StartEditing(Method method)
+    {
+        Methods.SelectedValue = method;
+        Control input = method switch
+        {
+            Method.FixedValue or Method.FixedDate => Fixed,
+            Method.RegexReplace => Pattern,
+            Method.RoundNumber => Digits,
+            Method.RoundDate => DatePrecision,
+            Method.TrimAddress => AddressPrecision,
+            Method.HmacSha256 => Commit,
+            _ => Character
+        };
+        input.Focus();
+        if (input is TextBox text) text.SelectAll();
+    }
+
+    private void ParameterKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.OriginalSource is TextBox && Commit.IsEnabled &&
+            Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            Apply(sender, e);
+        }
+    }
+
+    private void Edited(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        HasDraft = true;
+        ValidateDraft();
+        DraftChanged?.Invoke();
+    }
+
+    private void ValidateDraft()
+    {
+        var method = (Method)Methods.SelectedValue;
+        bool half = Fixed.Text.Any(c => c is >= '･' and <= 'ﾟ');
+        bool full = Kana.CanConvert(Fixed.Text);
+        WidthHint.Visibility = Show(method == Method.FixedValue && (half || full));
+        KanaInfo.Text = half && full ? "全角・半角混在" : half ? "半角カナ" : "全角カナ";
+        NarrowKana.Visibility = Show(full);
+        _rule = new(method, method switch
+        {
+            Method.MaskCharacters or Method.ReplaceDigits => new(Character.Text),
+            Method.FixedDate or Method.FixedValue => new(Value: Fixed.Text, ReplaceEmpty: IncludeEmpty.IsChecked == true),
+            Method.Partial => new(Character.Text, Prefix: int.TryParse(Prefix.Text, out int a) ? a : null,
+                Suffix: int.TryParse(Suffix.Text, out int b) ? b : null),
+            Method.RegexReplace => new(Pattern: Pattern.Text, Replacement: Replacement.Text),
+            Method.RoundDate => new(DateUnit: DatePrecision.SelectedValue as DateUnit?),
+            Method.TrimAddress => new(AddressLevel: AddressPrecision.SelectedValue as AddressLevel?),
+            Method.RoundNumber => new(Digits: int.TryParse(Digits.Text, out int n) ? n : null,
+                Rounding: RoundMode.SelectedValue as Rounding?),
+            _ => new Parameters()
+        });
+        string? error = _rule.Error;
+        After.Text = "—";
+        if (error == null)
+        {
+            try
+            {
+                using var replacement = method == Method.HmacSha256 && KeyChanged ? new SessionKey() : null;
+                replacement?.Restore(Secret.Text);
+                if (_first?.Example is { } sample)
+                    After.Text = Labels.Cell(_rule.Compile(replacement ?? Session)(sample));
+            }
+            catch (UserError ex)
+            {
+                After.Text = "変換エラー";
+                error = ex.Message;
+            }
+        }
+        Commit.IsEnabled = error == null;
+        Error.Text = error ?? "未反映です。選択変更で破棄されます。";
+        Draft.Visibility = Show(HasDraft || (method != Method.Unset && error != null));
+    }
+
+    private void ConvertKana(object sender, RoutedEventArgs e)
+    {
+        string value = Kana.ToHalfWidth(Fixed.Text);
+        if (value.Length > Fixed.MaxLength)
+        {
+            Error.Text = "変換後の固定値が1,024文字を超えます。";
+            Draft.Visibility = Visibility.Visible;
+            return;
+        }
+        Fixed.Text = value;
+        Fixed.Focus();
+        Fixed.CaretIndex = value.Length;
+    }
+
+    private void Apply(object sender, RoutedEventArgs e)
+    {
+        // Read the final textbox contents, including any composition committed on focus loss.
+        ValidateDraft();
+        if (Commit.IsEnabled) Submitted?.Invoke(_rule);
+    }
+
+    private void Clear(object sender, RoutedEventArgs e) => Submitted?.Invoke(Rule.Unset);
+    private void Revert(object sender, RoutedEventArgs e) => RevertRequested?.Invoke();
+}

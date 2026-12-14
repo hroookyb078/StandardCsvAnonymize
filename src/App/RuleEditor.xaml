@@ -1,0 +1,90 @@
+<UserControl x:Class="StandardCsvAnonymize.App.RuleEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel KeyboardNavigation.TabNavigation="Local" KeyDown="ParameterKey">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,0" KeyboardNavigation.TabIndex="10" KeyboardNavigation.TabNavigation="Local">
+            <DockPanel KeyboardNavigation.TabIndex="5" KeyboardNavigation.TabNavigation="Local" x:Name="Draft" Visibility="Collapsed" Margin="0,0,0,5">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="取消" Click="Revert" MinHeight="26"/>
+                <TextBlock x:Name="Error" Foreground="{StaticResource Alert}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="ClearButton" KeyboardNavigation.TabIndex="3" Content="解除" Click="Clear" ToolTip="選択した列を未設定に戻す"/>
+                <Button Grid.Column="1" x:Name="Commit" KeyboardNavigation.TabIndex="2" Style="{StaticResource Primary}" Content="選択列に反映" Margin="8,0,0,0" Click="Apply"/>
+            </Grid>
+        </StackPanel>
+        <ScrollViewer KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,10,0">
+                <TextBlock x:Name="Title" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis" Text="列を選択"/>
+                <TextBlock x:Name="OriginText" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+                <TextBlock Text="処理方法" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="Methods" SelectedValuePath="Value" SelectionChanged="MethodChanged" AutomationProperties.Name="処理方法"/>
+                <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,7,0,0"/>
+                <StackPanel x:Name="CharacterBox">
+                    <TextBlock Text="置換文字" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="Character" MaxLength="8" TextChanged="Edited" AutomationProperties.Name="置換文字"/>
+                </StackPanel>
+                <UniformGrid x:Name="KeepCounts" Columns="2">
+                    <StackPanel Margin="0,0,5,0">
+                        <TextBlock Text="先頭を保持" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="Prefix" MaxLength="5" TextChanged="Edited" AutomationProperties.Name="先頭の保持文字数"/>
+                    </StackPanel>
+                    <StackPanel Margin="5,0,0,0">
+                        <TextBlock Text="末尾を保持" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="Suffix" MaxLength="5" TextChanged="Edited" AutomationProperties.Name="末尾の保持文字数"/>
+                    </StackPanel>
+                </UniformGrid>
+                <StackPanel x:Name="ValueBox">
+                    <TextBlock x:Name="ValueLabel" Text="固定値" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="Fixed" TextChanged="Edited" AutomationProperties.Name="固定値" MaxLength="1024" TextWrapping="Wrap" MaxHeight="80" VerticalScrollBarVisibility="Auto"/>
+                    <DockPanel x:Name="WidthHint" Margin="0,3,0,0">
+                        <Button DockPanel.Dock="Right" x:Name="NarrowKana" Click="ConvertKana" Style="{StaticResource Quiet}" Content="カナを半角に" Padding="4,1" MinHeight="24" FontSize="12"/>
+                        <TextBlock x:Name="KanaInfo" Style="{StaticResource Note}"/>
+                    </DockPanel>
+                    <CheckBox x:Name="IncludeEmpty" Content="空欄も置換する" Checked="Edited" Unchecked="Edited" Margin="0,6,0,0"/>
+                </StackPanel>
+                <StackPanel x:Name="RegexBox">
+                    <TextBlock Text="検索パターン" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="Pattern" TextChanged="Edited" MaxLength="1024" TextWrapping="Wrap" MaxHeight="90"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="検索パターン"/>
+                    <TextBlock Text="置換文字列（空欄で削除）" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="Replacement" TextChanged="Edited" MaxLength="1024" TextWrapping="Wrap" MaxHeight="90"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="置換文字列"/>
+                </StackPanel>
+                <StackPanel x:Name="DateBox">
+                    <TextBlock Text="丸める単位" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="DatePrecision" SelectedValuePath="Value" SelectionChanged="Edited" AutomationProperties.Name="丸める単位"/>
+                </StackPanel>
+                <StackPanel x:Name="AddressBox">
+                    <TextBlock Text="住所を残す範囲" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="AddressPrecision" SelectedValuePath="Value" SelectionChanged="Edited" AutomationProperties.Name="住所を残す範囲"/>
+                </StackPanel>
+                <StackPanel x:Name="NumberBox">
+                    <TextBlock Text="上位の桁数（1～1,000）" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="Digits" TextChanged="Edited" MaxLength="4" AutomationProperties.Name="上位の桁数"/>
+                    <TextBlock Text="丸め方" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="RoundMode" SelectedValuePath="Value" SelectionChanged="Edited" AutomationProperties.Name="丸め方"/>
+                </StackPanel>
+                <StackPanel x:Name="KeyBox">
+                    <TextBlock Text="共通の秘密鍵（256ビット・16進64桁）" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="Secret" TextChanged="Edited" TextWrapping="Wrap" IsUndoEnabled="False" MaxLength="128"
+                             MaxHeight="95" VerticalScrollBarVisibility="Auto" InputMethod.IsInputMethodEnabled="False"
+                             AutomationProperties.Name="起動中の共通の秘密鍵"/>
+                    <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Alert}" Margin="0,5,0,0"
+                               Text="コピーは非推奨です。クリップボード履歴や画面共有にご注意ください。復元は鍵を貼り付けて反映します。"/>
+                </StackPanel>
+                <Border Background="{StaticResource Canvas}" CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="変換前（先頭行）" Style="{StaticResource Note}"/>
+                        <TextBlock x:Name="Before" Margin="0,3,0,10" TextWrapping="Wrap"/>
+                        <TextBlock Text="変換後の例" Style="{StaticResource Note}"/>
+                        <TextBlock x:Name="After" Foreground="{StaticResource Accent}" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

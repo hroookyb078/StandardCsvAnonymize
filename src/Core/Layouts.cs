@@ -1,0 +1,96 @@
+namespace StandardCsvAnonymize.Core;
+
+public enum CsvEncoding { Auto, Utf8, Utf8Bom, Cp932 }
+public enum LineEnding { Auto, CrLf, Lf, Cr }
+public enum Origin { Manual, Exact, Candidate, Approved, New, Conflict }
+
+public sealed record Column(int Index, string Header, Method Method, Parameters Parameters)
+{
+    public Rule ToRule() => new(Method, Parameters);
+}
+
+public sealed record Layout(int SchemaVersion, Guid Id, string Name, DateTimeOffset SavedAt, Column[] Columns)
+{
+    public const int MaxColumns = 2048;
+    public const int MaxHeaderLength = 1024;
+
+    public void Validate()
+    {
+        if (SchemaVersion != 1) throw new UserError("未対応の設定バージョンです。");
+        ValidateName(Name);
+        if (Id == Guid.Empty || SavedAt == default || Columns is not { Length: > 0 and <= MaxColumns })
+            throw new UserError("レイアウトの識別子・日時・列数が不正です。");
+        for (int i = 0; i < Columns.Length; i++)
+        {
+            var c = Columns[i];
+            if (c is null || c.Index != i || !IsValidHeader(c.Header))
+                throw new UserError($"{i + 1} 列目の列位置またはヘッダーが不正です。");
+            if (c.ToRule().Error is { } error) throw new UserError($"{i + 1} 列目：{error}");
+        }
+    }
+
+    public static bool IsValidHeader(string? header) =>
+        !string.IsNullOrWhiteSpace(header) && header.Length <= MaxHeaderLength && !header.Contains('\0');
+
+    public static void ValidateName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || name != name.Trim() || name.Any(char.IsControl))
+            throw new UserError("レイアウト名は前後の空白・制御文字を除く 1～80 文字で入力してください。");
+    }
+
+    public bool Matches(IEnumerable<string> headers) =>
+        Columns.Select(c => c.Header).SequenceEqual(headers, StringComparer.Ordinal);
+}
+
+public sealed record Assignment(string Header, Rule Rule, Origin Origin)
+{
+    public string? Error => Origin == Origin.Candidate ? "候補の承認が必要です。" : Rule.Error;
+    public Assignment Approve() => Origin == Origin.Candidate ? this with { Origin = Origin.Approved } : this;
+}
+
+public static class Mapping
+{
+    public static Assignment[] Empty(IEnumerable<string> headers) =>
+        headers.Select(h => new Assignment(h, Rule.Unset, Origin.Manual)).ToArray();
+
+    public static Assignment[] Apply(Layout layout, IReadOnlyList<string> headers)
+    {
+        layout.Validate();
+        if (layout.Matches(headers))
+            return layout.Columns.Select(c => new Assignment(c.Header, c.ToRule(), Origin.Exact)).ToArray();
+
+        var source = layout.Columns.ToLookup(c => c.Header, StringComparer.Ordinal);
+        var target = headers.ToLookup(h => h, StringComparer.Ordinal);
+        return headers.Select(header =>
+        {
+            var matches = source[header];
+            if (target[header].Count() > 1 || matches.Count() > 1)
+                return new Assignment(header, Rule.Unset, Origin.Conflict);
+            if (!matches.Any()) return new Assignment(header, Rule.Unset, Origin.New);
+            return new Assignment(header, matches.Single().ToRule(), Origin.Candidate);
+        }).ToArray();
+    }
+
+    public static void Validate(IReadOnlyList<string> headers, IReadOnlyList<Assignment> settings)
+    {
+        if (headers.Count == 0 || headers.Count != settings.Count)
+            throw new UserError("設定の列数が一致しません。");
+        for (int i = 0; i < headers.Count; i++)
+        {
+            if (headers[i] != settings[i].Header)
+                throw new UserError($"{i + 1} 列目の設定が一致しません。");
+            if (settings[i].Error is { } error)
+                throw new UserError($"{i + 1} 列目：{error}");
+        }
+    }
+
+    public static Layout Create(string name, IReadOnlyList<string> headers, IReadOnlyList<Assignment> settings,
+        Guid? id = null)
+    {
+        Validate(headers, settings);
+        var layout = new Layout(1, id ?? Guid.NewGuid(), name, DateTimeOffset.UtcNow,
+            settings.Select((a, i) => new Column(i, a.Header, a.Rule.Method, a.Rule.Parameters)).ToArray());
+        layout.Validate();
+        return layout;
+    }
+}

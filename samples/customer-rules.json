@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "705703aa-7ab1-477a-b750-d26ce575974a",
+  "name": "サンプル会員台帳",
+  "savedAt": "2026-12-13T00:00:00Z",
+  "columns": [
+    { "index": 0, "header": "会員番号", "method": "MaskCharacters", "parameters": { "character": "＊" } },
+    { "index": 1, "header": "氏名", "method": "FixedValue", "parameters": { "value": "サンプル" } },
+    { "index": 2, "header": "生年月日", "method": "FixedDate", "parameters": { "value": "2000/01/01" } },
+    { "index": 3, "header": "郵便番号", "method": "ReplaceDigits", "parameters": { "character": "0" } },
+    { "index": 4, "header": "電話番号", "method": "Partial", "parameters": { "character": "*", "prefix": 4, "suffix": 5 } },
+    { "index": 5, "header": "連絡先", "method": "Blank", "parameters": {} },
+    { "index": 6, "header": "区分", "method": "Keep", "parameters": {} },
+    { "index": 7, "header": "備考", "method": "Blank", "parameters": {} }
+  ]
+}

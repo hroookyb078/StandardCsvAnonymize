@@ -1,0 +1,104 @@
+# .NET build and publish outputs
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+[Tt]est[Rr]esults/
+*_wpftmp.csproj
+*.exe
+*.dll
+*.pdb
+*.msix
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.mp4
+*.webm
+
+# Local input, masked output and spreadsheets (even masked data may identify people)
+*.[Cc][Ss][Vv]
+*.[Tt][Ss][Vv]
+*.xls
+*.xlsx
+*.xlsm
+*.xlsb
+*.ods
+*.csv.gz
+*.tsv.gz
+*.json.gz
+*.zip
+*.7z
+*.rar
+
+# Layout exports can have any JSON filename and contain headers and fixed values.
+# This also covers setting.json, personal-items.json, legacy settings.json and *.layout.json.
+.standardcsv-*.lock
+.standardcsv-*.tmp
+*.[Jj][Ss][Oo][Nn]
+!/global.json
+!/.config/dotnet-tools.json
+!packages.lock.json
+
+# Only these synthetic fixtures are used by the acceptance tests.
+!/samples/customers.csv
+!/samples/customers-reordered.csv
+!/samples/customer-rules.json
+
+# Local work folders, screenshots and diagnostics
+/private/
+/local/
+/data/
+/input/
+/output/
+/screens/
+/screenshots/
+.standardcsv.lock
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
+*.log
+*.binlog
+*.dmp
+*.mdmp
+*.etl
+*.trace
+
+# Environment variables, private keys and publishing credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+*.kdbx
+*.p8
+*.jks
+*.publishsettings
+*.PublishSettings
+**/[Nn]u[Gg]et.[Cc]onfig
+*.pubxml
+
+# Visual Studio user settings and caches
+.vs/
+.vscode/
+.idea/
+.codex/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+*.pubxml.user
+
+# NuGet package outputs
+*.nupkg
+*.snupkg
+
+# macOS and Windows metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
