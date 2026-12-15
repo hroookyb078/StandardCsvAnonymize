@@ -49,7 +49,9 @@ public partial class MainWindow
     private void DetachLayout(object sender, RoutedEventArgs e)
     {
         if (_work.Data is not { } data || !CanDiscard()) return;
+        int sample = _work.SampleNumber;
         _work.Load(data);
+        _work.ShowSample(sample);
         Layouts.SelectedIndex = -1;
         ResetFields();
         Status.Text = "適用を解除しました。全列が未設定です。保存済みレイアウトは変更していません。";
@@ -63,7 +65,7 @@ public partial class MainWindow
         Layouts.SelectedValue = layout.Id;
         ResetFields();
         Status.Text = _work.Active != null ? "一致する列設定を復元しました。変換後の値を確認してください。" :
-            $"候補 {_work.Candidates} 列（保持 {_work.Kept} 列）　新規 {_work.Fields.Count(f => f.Setting.Origin == Origin.New)} 列" +
+            $"承認待ち {_work.Candidates} 列（保持 {_work.Kept} 列）　新規 {_work.Fields.Count(f => f.Setting.Origin == Origin.New)} 列" +
             $"　重複・競合 {_work.Fields.Count(f => f.Setting.Origin == Origin.Conflict)} 列。候補を確認して承認してください。";
     }
 
@@ -88,7 +90,8 @@ public partial class MainWindow
             var store = Store;
             await Task.Run(() => store.Save(layout, previous));
             _work.Attach(layout);
-            Status.Text = "レイアウトを保存しました。";
+            Status.Text = _work.Ready ? "レイアウトを保存しました。" :
+                $"レイアウトを途中保存しました。残り {_work.Pending} 列を確定すると出力できます。";
             await LoadLibrary(layout.Id);
         });
     }
@@ -163,7 +166,7 @@ public partial class MainWindow
         bool filterChanges = _work.Loaded && OnlyPersonal.IsChecked == true &&
             !(value.PersonalItems ?? PersonalNames.Defaults).SequenceEqual(_settings.PersonalItems ?? PersonalNames.Defaults);
         if (filterChanges && Editor.HasDraft &&
-            !Confirm("要注意の絞り込みを更新すると、反映前の列設定が破棄されます。続けますか？")) return;
+            !Confirm("候補の絞り込みを更新すると、反映前の列設定が破棄されます。続けますか？")) return;
         await Execute("設定を保存中", async (_, _) =>
         {
             var library = await Task.Run(() =>
@@ -172,13 +175,15 @@ public partial class MainWindow
                 _profile.Save(value);
                 return items;
             });
-            if (value.LayoutFolder != _settings.LayoutFolder && _work.Active != null) _work.Attach(null);
+            bool changedFolder = value.LayoutFolder != _settings.LayoutFolder;
+            if (changedFolder && _work.Active != null) _work.Attach(null);
             _settings = value;
             _work.ConfigureNames(value.PersonalItems);
             if (filterChanges) BuildTable((Fields.SelectedItem as FieldView)?.Number);
             _library = library;
             Status.Text = "設定を保存しました。";
             RenderLibrary(_work.Active?.Id);
+            if (changedFolder) await PopulateGroups();
         });
     }
 }

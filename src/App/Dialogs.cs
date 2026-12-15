@@ -1,6 +1,10 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using StandardCsvAnonymize.Core;
+using StandardCsvAnonymize.Infrastructure;
 using Microsoft.Win32;
 
 namespace StandardCsvAnonymize.App;
@@ -8,7 +12,12 @@ namespace StandardCsvAnonymize.App;
 internal interface IDialogs
 {
     string? Choose(FileDialog dialog);
-    string? AskName(string title, string initial, string? message = null);
+    string? ChooseFolder();
+    void ShowInExplorer(FolderEntry entry);
+    void CopyPath(string path);
+    string? AskName(string title, string initial, string? message = null, bool group = false);
+    bool ApplyGroup(MaskingGroup group, string[] headers);
+    int? Resolve(GroupConflict conflict);
     bool Confirm(string message, string title);
     void Notify(string message, string title, MessageBoxImage icon);
 }
@@ -17,16 +26,58 @@ internal sealed class Dialogs(Window owner, Func<Layout[]> layouts) : IDialogs
 {
     public string? Choose(FileDialog dialog) => dialog.ShowDialog(owner) == true ? dialog.FileName : null;
 
+    public string? ChooseFolder()
+    {
+        var dialog = new OpenFolderDialog { Title = "CSV のフォルダを開く", AddToRecent = false };
+        return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
+    }
+
+    public void CopyPath(string path) => Clipboard.SetText(path);
+
+    public void ShowInExplorer(FolderEntry entry)
+    {
+        if (entry.IsFolder)
+        {
+            if (!Directory.Exists(entry.FullPath)) throw new DirectoryNotFoundException();
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            using var process = Process.Start(new ProcessStartInfo(explorer)
+            {
+                UseShellExecute = false, ArgumentList = { entry.FullPath }
+            });
+            return;
+        }
+
+        // Select the file in its parent without executing it or parsing its name as a command line.
+        Marshal.ThrowExceptionForHR(SHParseDisplayName(entry.FullPath, 0, out var item, 0, out _));
+        try { Marshal.ThrowExceptionForHR(SHOpenFolderAndSelectItems(item, 0, 0, 0)); }
+        finally { Marshal.FreeCoTaskMem(item); }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHParseDisplayName(string name, nint context, out nint item, uint flags, out uint attributes);
+
+    [DllImport("shell32.dll", ExactSpelling = true)]
+    private static extern int SHOpenFolderAndSelectItems(nint item, uint count, nint children, uint flags);
+
     public bool Confirm(string message, string title) => MessageBox.Show(owner, message, title,
         MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     public void Notify(string message, string title, MessageBoxImage icon) =>
         MessageBox.Show(owner, message, title, MessageBoxButton.OK, icon);
 
-    public string? AskName(string title, string initial, string? message)
+    public bool ApplyGroup(MaskingGroup group, string[] headers) =>
+        new GroupReviewWindow(group, headers) { Owner = owner }.ShowDialog() == true;
+
+    public int? Resolve(GroupConflict conflict)
+    {
+        var dialog = new GroupReviewWindow(conflict) { Owner = owner };
+        return dialog.ShowDialog() == true ? dialog.Choices.SelectedIndex : null;
+    }
+
+    public string? AskName(string title, string initial, string? message, bool group = false)
     {
         var input = new TextBox { Text = initial, MaxLength = 80, Margin = new Thickness(0, 8, 0, 18) };
-        var ok = new Button { Content = "保存", Style = (Style)owner.FindResource("Primary"), IsDefault = true, MinWidth = 80 };
+        var ok = new Button { Content = group ? "名前を付けて保存" : "保存", Style = (Style)owner.FindResource("Primary"), IsDefault = true, MinWidth = 80 };
         var cancel = new Button { Content = "キャンセル", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(cancel);
@@ -46,14 +97,15 @@ internal sealed class Dialogs(Window owner, Func<Layout[]> layouts) : IDialogs
         {
             try
             {
-                Layout.ValidateName(input.Text.Trim());
-                if (layouts().Any(l => string.Equals(l.Name, input.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
+                if (group) GroupStore.ValidateName(input.Text.Trim());
+                else Layout.ValidateName(input.Text.Trim());
+                if (!group && layouts().Any(l => string.Equals(l.Name, input.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
                     throw new UserError("同じ名前の設定があります。別のレイアウト名を入力してください。");
                 window.DialogResult = true;
             }
             catch (UserError ex)
             {
-                MessageBox.Show(window, ex.Message, "レイアウト名", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(window, ex.Message, group ? "グループ名" : "レイアウト名", MessageBoxButton.OK, MessageBoxImage.Warning);
                 input.Focus();
             }
         };

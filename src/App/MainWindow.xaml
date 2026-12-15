@@ -27,11 +27,40 @@
                     <RadioButton x:Name="LibraryTab" Style="{StaticResource Switch}" Content="レイアウト管理" Checked="Navigate"/>
                     <RadioButton x:Name="SettingsTab" Style="{StaticResource Switch}" Content="設定" Checked="Navigate"/>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" x:Name="HelpButton" Content="ヘルプ  F1" Click="Help"/>
-                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Note}" Text="●  オフライン処理" Margin="0,0,12,0"/>
                 </DockPanel>
             </Border>
-            <Grid x:Name="WorkPage" Grid.Row="1" Margin="10,7">
-                <Grid x:Name="Welcome">
+            <Grid x:Name="WorkPage" Grid.Row="1" SizeChanged="FitWorkPage" Margin="10,7">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.ColumnSpan="2" Style="{StaticResource Surface}" Padding="9,4" Margin="0,0,0,6">
+                    <DockPanel>
+                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.55" StrokeLineJoin="Round"
+                              VerticalAlignment="Center" Data="M1,6 L10,1 L19,6 L10,11 Z M1,10 L10,15 L19,10 M1,14 L10,19 L19,14"/>
+                        <TextBlock Text="マスキンググループ" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,10,0"/>
+                        <Button DockPanel.Dock="Right" Content="グループを保存" x:Name="SaveGroup" Click="SaveGroupClick"
+                                Margin="6,0,0,0" ToolTip="この CSV の確定済みの項目を、選択したグループに追加・更新します"/>
+                        <Button DockPanel.Dock="Right" Content="グループを適用" x:Name="ApplyGroup" Click="ApplyGroupClick"
+                                Margin="6,0,0,0" ToolTip="同名のヘッダーに対してグループの設定を適用します"/>
+                        <ComboBox x:Name="Groups" Width="218" SelectedValuePath="Value" SelectionChanged="SelectGroup"
+                                  AutomationProperties.Name="グループ選択" ToolTip="複数の CSV で共有するグループを選択します"/>
+                        <Button x:Name="NewGroup" Content="新規作成" Click="CreateGroup" Margin="6,0,0,0" ToolTip="名前を付けてグループを作成します"/>
+                        <Button x:Name="ReloadGroups" Click="RefreshGroups" Style="{StaticResource Quiet}" Margin="4,0"
+                                ToolTip="グループ一覧を再読み込み" AutomationProperties.Name="グループ一覧を再読み込み">
+                            <Path Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round"
+                                  Data="M15,7 A7,7 0 1 0 14,12 M15,1 V7 H9"/>
+                        </Button>
+                        <TextBlock x:Name="GroupInfo" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="3,0,0,0"/>
+                    </DockPanel>
+                </Border>
+                <local:FolderExplorer x:Name="Folders" Grid.Row="1" Width="202" Visibility="Collapsed" Margin="0,0,6,0"/>
+                <Grid x:Name="Welcome" Grid.Row="1" Grid.Column="1">
                     <Grid.RowDefinitions>
                         <RowDefinition/>
                         <RowDefinition Height="Auto"/>
@@ -40,7 +69,7 @@
                         <Grid>
                             <Rectangle Stroke="#AACBC8" StrokeThickness="1.5" StrokeDashArray="5,4" RadiusX="12" RadiusY="12" Fill="#F8FCFB"/>
                             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <Viewbox Height="84" Margin="0,0,0,16">
+                                <Viewbox Height="64" Margin="0,0,0,12">
                                     <Canvas Width="120" Height="86">
                                         <Rectangle Canvas.Left="6" Canvas.Top="9" Width="92" Height="67" RadiusX="6" RadiusY="6"
                                                    Fill="White" Stroke="#639692" StrokeThickness="2"/>
@@ -54,7 +83,14 @@
                                 </Viewbox>
                                 <TextBlock Text="CSV をここにドロップ" FontSize="25" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                                 <TextBlock Text="ヘッダー付き・カンマ区切り  /  UTF-8・CP932 (Shift_JIS)" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,8,0,20" FontSize="14"/>
-                                <Button x:Name="OpenFirst" Style="{StaticResource Primary}" Content="CSV を開く    Ctrl+O" Click="OpenCsv" Padding="28,10" HorizontalAlignment="Center"/>
+                                <Button x:Name="OpenFirst" Style="{StaticResource Primary}" Content="CSV を開く    Ctrl+O" Click="OpenCsv" Padding="28,10" Width="200" HorizontalAlignment="Center"/>
+                                <Button x:Name="OpenFirstFolder" AutomationProperties.Name="フォルダを開く" Click="ChooseFolder" Width="200" Margin="0,8,0,0" Padding="12,7" HorizontalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Stroke="{StaticResource Accent}" StrokeLineJoin="Round" VerticalAlignment="Center" StrokeThickness="1.5"
+                                              Data="M0,1 H6 L8,3 H16 V13 H0 Z M0,5 H16" Margin="0,0,9,0"/>
+                                        <TextBlock Text="フォルダを開く"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -79,7 +115,7 @@
                         </Border>
                     </UniformGrid>
                 </Grid>
-                <Grid x:Name="Document" Visibility="{Binding Loaded, Converter={StaticResource BoolVisibility}}">
+                <Grid x:Name="Document" Grid.Row="1" Grid.Column="1" Visibility="{Binding Loaded, Converter={StaticResource BoolVisibility}}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -88,14 +124,15 @@
                     </Grid.RowDefinitions>
                     <Border Style="{StaticResource Surface}" Padding="8,5">
                         <DockPanel>
+                            <Button x:Name="OpenAnotherFolder" Click="ChooseFolder" Content="フォルダを開く" Padding="9,5" Margin="0,0,6,0"/>
                             <Button x:Name="OpenAnother" Content="開く" Click="OpenCsv" ToolTip="別の CSV を開く (Ctrl+O)" Margin="0,0,12,0"/>
-                            <Button DockPanel.Dock="Right" Content="閉じる" Click="CloseCsv" Style="{StaticResource Quiet}" Margin="8,0,0,0"/>
+                            <Button DockPanel.Dock="Right" x:Name="CloseFile" Content="閉じる" Click="CloseCsv" Style="{StaticResource Quiet}" Margin="8,0,0,0"/>
                             <Button DockPanel.Dock="Right" Content="再読込" Click="ReloadCsv" ToolTip="指定した文字コードで開き直します"/>
                             <ComboBox DockPanel.Dock="Right" x:Name="InputCode" SelectedValuePath="Value" Width="182" Margin="6,0,8,0" AutomationProperties.Name="再読込の文字コード"/>
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource Note}" Text="入力" Margin="16,0,0,0"/>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" ToolTip="{Binding Data.Path}"/>
-                                <TextBlock Text="{Binding FileDetails}" Style="{StaticResource Note}"/>
+                                <TextBlock Text="{Binding FileDetails}" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileDetails}"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -110,7 +147,7 @@
                             <Button Content="新規保存" x:Name="SaveNew" Click="NewLayout" Margin="6,0,0,0" ToolTip="現在のルールを新しいレイアウトとして保存 (Ctrl+S)"/>
                             <Button Content="更新" x:Name="Update" Click="UpdateLayout" Margin="6,0,0,0"/>
                         </StackPanel>
-                        <Grid HorizontalAlignment="Right" Width="280" Margin="6,0,0,0">
+                        <Grid MaxWidth="316" Margin="6,0,0,0">
                             <ComboBox x:Name="Layouts" SelectedValuePath="Layout.Id"
                                       SelectionChanged="LayoutSelected" AutomationProperties.Name="復元または流用するレイアウト"/>
                             <TextBlock x:Name="LayoutHint" Style="{StaticResource Note}" Text="レイアウトを選択"
@@ -124,7 +161,8 @@
                         </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Surface}" Padding="0,0,0,6">
                             <DockPanel>
-                                <Grid DockPanel.Dock="Top" Margin="7,5">
+                                <Grid DockPanel.Dock="Top" Margin="7,5" SizeChanged="FitFilters">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition/>
@@ -133,32 +171,62 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Style="{StaticResource Note}" Text="列を検索" Margin="0,0,8,0"/>
                                     <TextBox Grid.Column="1" x:Name="Search" TextChanged="Filter" MaxLength="1024" AutomationProperties.Name="ヘッダーを検索"/>
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <StackPanel x:Name="Filters" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                         <CheckBox MinWidth="0" x:Name="OnlyPending" Content="{Binding Remaining}" Margin="8,0,0,0" FontSize="13"
                                                   Checked="Filter" Unchecked="Filter" ToolTip="未設定・競合・承認待ち"/>
-                                        <CheckBox MinWidth="0" x:Name="OnlyPersonal" Content="要注意" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter" ToolTip="個人情報の候補。マスキング設定済みも含む"/>
+                                        <CheckBox MinWidth="0" x:Name="OnlyPersonal" Content="候補" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter" ToolTip="個人情報の候補。マスキング設定済みも含む"/>
                                         <CheckBox MinWidth="0" x:Name="OnlyMasked" Content="マスキング" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
+                                        <Border Background="{StaticResource Canvas}" CornerRadius="5" Margin="8,0,0,0" Padding="1">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <StackPanel.Resources>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource Quiet}">
+                                                        <Setter Property="MinHeight" Value="25"/>
+                                                        <Setter Property="Width" Value="25"/>
+                                                        <Setter Property="Padding" Value="2"/>
+                                                        <Setter Property="IsTabStop" Value="False"/>
+                                                        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+                                                    </Style>
+                                                </StackPanel.Resources>
+                                                <Button x:Name="FirstSample" Click="ChangeSample" ToolTip="先頭のサンプル">
+                                                    <Path Fill="{StaticResource Accent}" Data="M0,0 H2 V12 H0 Z M3,6 L12,0 V12 Z"/>
+                                                </Button>
+                                                <Button x:Name="PreviousSample" Click="ChangeSample" ToolTip="前のサンプル">
+                                                    <Path Fill="{StaticResource Accent}" Data="M0,6 L9,0 V12 Z"/>
+                                                </Button>
+                                                <TextBlock Text="{Binding SampleNumber}" TextAlignment="Center" VerticalAlignment="Center" Width="30"
+                                                           ToolTip="{Binding SampleLabel}" FontWeight="SemiBold" FontSize="13" AutomationProperties.Name="表示レコード番号"/>
+                                                <Button x:Name="NextSample" Click="ChangeSample" ToolTip="次のサンプル">
+                                                    <Path Fill="{StaticResource Accent}" Data="M0,0 L9,6 L0,12 Z"/>
+                                                </Button>
+                                                <Button x:Name="LastSample" Click="ChangeSample" ToolTip="最後のサンプル">
+                                                    <Path Fill="{StaticResource Accent}" Data="M0,0 L9,6 L0,12 Z M10,0 H12 V12 H10 Z"/>
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
                                         <CheckBox MinWidth="0" x:Name="OnlyKept" Content="保持" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
                                     </StackPanel>
-                                    <Button Grid.Column="3" x:Name="Approve" Content="{Binding ApproveText}" Style="{StaticResource Primary}" Margin="5,0,0,0" Padding="7,3" Click="ApproveCandidates"/>
+                                    <Button Grid.Column="3" x:Name="Approve" Content="{Binding ApproveText}" Style="{StaticResource Primary}"
+                                            ToolTip="レイアウトから流用した承認待ちの列をすべて承認します" Margin="5,0,0,0" Padding="7,3" Click="ApproveCandidates"/>
                                 </Grid>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="8,4,8,0">
-                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Note}" Margin="6,0,0,0" TextWrapping="NoWrap">
-                                        <Run Foreground="#B32F38" Text="●"/><Run Text=" 直接識別子　"/>
-                                        <Run Foreground="#B32F38" Text="■"/><Run Text=" 間接識別子　"/>
-                                        <Run Foreground="#B32F38" Text="▲"/><Run Text=" 機微情報　"/>
-                                        <Run Foreground="#107644" Text="●"/><Run Text=" 設定済　 Alt+↓ 処理方法"/>
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Note}" Margin="6,0,0,0" TextWrapping="NoWrap"
+                                               ToolTip="赤● 直接識別子　橙● 間接識別子　赤▲ 機微情報　橙▲ 要注意情報　緑● マスキング設定済み">
+                                        <Run Foreground="#B32F38" Text="●"/><Run x:Name="DirectLabel" Text=" 直接識別子　"/>
+                                        <Run Foreground="#CB6600" Text="●"/><Run x:Name="IndirectLabel" Text=" 間接識別子　"/>
+                                        <Run Foreground="#B32F38" Text="▲"/><Run x:Name="SensitiveLabel" Text=" 機微情報　"/>
+                                        <Run Foreground="#CB6600" Text="▲"/><Run x:Name="CautionLabel" Text=" 要注意情報　"/>
+                                        <Run Foreground="#107644" Text="●"/><Run Text=" 設定済"/>
                                     </TextBlock>
                                     <TextBlock Text="{Binding Applied}" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Applied}"/>
                                 </DockPanel>
                                 <Grid>
-                                    <DataGrid x:Name="Fields" Style="{StaticResource Table}" SelectionMode="Extended" SelectionChanged="FieldSelected"
+                                    <DataGrid x:Name="Fields" Style="{StaticResource Table}" HorizontalScrollBarVisibility="Auto" SelectionMode="Extended" SelectionChanged="FieldSelected"
                                               AutomationProperties.Name="項目設定" RowHeight="29" ColumnHeaderHeight="29"
                                               KeyboardNavigation.TabNavigation="Once" PreviewKeyDown="FieldKey"
                                               PreviewMouseLeftButtonUp="FieldClick" GotKeyboardFocus="FieldFocus">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="No." Width="48" Binding="{Binding Number}" ElementStyle="{StaticResource CellText}"/>
-                                            <DataGridTemplateColumn Header="M候補" Width="64">
+                                            <DataGridTextColumn Header="No." Width="48" MinWidth="45" Binding="{Binding Number}" ElementStyle="{StaticResource CellText}"/>
+                                            <DataGridTemplateColumn Header="候補" Width="54" MinWidth="50">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding CandidateMark}" ToolTip="{Binding CandidateHint}" AutomationProperties.Name="{Binding CandidateHint}"
@@ -167,6 +235,9 @@
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Foreground" Value="#B32F38"/>
                                                                     <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding OrangeMark}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#CB6600"/>
+                                                                        </DataTrigger>
                                                                         <DataTrigger Binding="{Binding MaskConfirmed}" Value="True">
                                                                             <Setter Property="Foreground" Value="#107644"/>
                                                                         </DataTrigger>
@@ -177,7 +248,7 @@
                                                     </DataTemplate>
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>
-                                            <DataGridTemplateColumn Header="M設定済" Width="80">
+                                            <DataGridTemplateColumn Header="設定済" Width="68" MinWidth="62">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="●" FontSize="16" Foreground="#107644" ToolTip="マスキング設定済み"
@@ -187,7 +258,7 @@
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="ヘッダー" Width="1.25*" MinWidth="96" Binding="{Binding Header}" ElementStyle="{StaticResource CellText}"/>
-                                            <DataGridTemplateColumn Header="状態" Width="84">
+                                            <DataGridTemplateColumn Header="状態" Width="84" MinWidth="80">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <Border CornerRadius="4" Padding="5,1" HorizontalAlignment="Left" Margin="6,0" VerticalAlignment="Center">
@@ -212,7 +283,7 @@
                                                     </DataTemplate>
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>
-                                            <DataGridTemplateColumn x:Name="MethodColumn" Header="処理方法" Width="126">
+                                            <DataGridTemplateColumn x:Name="MethodColumn" Header="処理方法" Width="126" MinWidth="114">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <DockPanel Margin="6,0" VerticalAlignment="Center" ToolTip="クリックまたは Alt+↓ で選択">
@@ -264,11 +335,11 @@
                     <Border Grid.Row="3" Style="{StaticResource Surface}" Margin="0,6,0,0" Padding="8,5">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" x:Name="Run" IsTabStop="False" Style="{StaticResource Primary}" Content="CSV を出力" Padding="21,7" Click="ExportCsv"/>
-                            <ComboBox DockPanel.Dock="Right" x:Name="OutputLine" Width="127" SelectedValuePath="Value" Margin="6,0,14,0" AutomationProperties.Name="出力改行コード"/>
+                            <ComboBox DockPanel.Dock="Right" x:Name="OutputLine" Width="117" SelectedValuePath="Value" Margin="6,0,14,0" AutomationProperties.Name="出力改行コード"/>
                             <TextBlock DockPanel.Dock="Right" Text="改行" Style="{StaticResource Note}"/>
                             <ComboBox DockPanel.Dock="Right" x:Name="OutputCode" Width="182" SelectedValuePath="Value" Margin="6,0,14,0" AutomationProperties.Name="出力文字コード"/>
-                            <TextBlock DockPanel.Dock="Right" Text="出力文字コード" Style="{StaticResource Note}" Margin="10,0,0,0"/>
-                            <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock DockPanel.Dock="Right" x:Name="OutputLabel" Text="出力文字コード" Style="{StaticResource Note}" Margin="10,0,0,0"/>
+                            <TextBlock Text="{Binding Summary}" ToolTip="{Binding Summary}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                     </Border>
                 </Grid>

@@ -2,9 +2,9 @@ namespace StandardCsvAnonymize.Core;
 
 public enum CsvEncoding { Auto, Utf8, Utf8Bom, Cp932 }
 public enum LineEnding { Auto, CrLf, Lf, Cr }
-public enum Origin { Manual, Exact, Candidate, Approved, New, Conflict }
+public enum Origin { Manual, Exact, Candidate, Approved, New, Conflict, Group }
 
-public sealed record Column(int Index, string Header, Method Method, Parameters Parameters)
+public sealed record Column(int Index, string Header, Method Method, Parameters Parameters, bool? RequiresApproval = null)
 {
     public Rule ToRule() => new(Method, Parameters);
 }
@@ -25,17 +25,19 @@ public sealed record Layout(int SchemaVersion, Guid Id, string Name, DateTimeOff
             var c = Columns[i];
             if (c is null || c.Index != i || !IsValidHeader(c.Header))
                 throw new UserError($"{i + 1} 列目の列位置またはヘッダーが不正です。");
-            if (c.ToRule().Error is { } error) throw new UserError($"{i + 1} 列目：{error}");
+            var rule = c.ToRule();
+            if (rule == Rule.Unset && c.RequiresApproval != true) continue;
+            if (rule.Error is { } error) throw new UserError($"{i + 1} 列目：{error}");
         }
     }
 
     public static bool IsValidHeader(string? header) =>
         !string.IsNullOrWhiteSpace(header) && header.Length <= MaxHeaderLength && !header.Contains('\0');
 
-    public static void ValidateName(string? name)
+    public static void ValidateName(string? name, string kind = "レイアウト")
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || name != name.Trim() || name.Any(char.IsControl))
-            throw new UserError("レイアウト名は前後の空白・制御文字を除く 1～80 文字で入力してください。");
+            throw new UserError($"{kind}名は前後の空白・制御文字を除く 1～80 文字で入力してください。");
     }
 
     public bool Matches(IEnumerable<string> headers) =>
@@ -57,7 +59,9 @@ public static class Mapping
     {
         layout.Validate();
         if (layout.Matches(headers))
-            return layout.Columns.Select(c => new Assignment(c.Header, c.ToRule(), Origin.Exact)).ToArray();
+            return layout.Columns.Select(c => new Assignment(c.Header, c.ToRule(),
+                c.Method == Method.Unset ? Origin.Manual :
+                c.RequiresApproval == true ? Origin.Candidate : Origin.Exact)).ToArray();
 
         var source = layout.Columns.ToLookup(c => c.Header, StringComparer.Ordinal);
         var target = headers.ToLookup(h => h, StringComparer.Ordinal);
@@ -66,12 +70,13 @@ public static class Mapping
             var matches = source[header];
             if (target[header].Count() > 1 || matches.Count() > 1)
                 return new Assignment(header, Rule.Unset, Origin.Conflict);
-            if (!matches.Any()) return new Assignment(header, Rule.Unset, Origin.New);
+            if (!matches.Any() || matches.Single().Method == Method.Unset)
+                return new Assignment(header, Rule.Unset, Origin.New);
             return new Assignment(header, matches.Single().ToRule(), Origin.Candidate);
         }).ToArray();
     }
 
-    public static void Validate(IReadOnlyList<string> headers, IReadOnlyList<Assignment> settings)
+    private static void ValidateHeaders(IReadOnlyList<string> headers, IReadOnlyList<Assignment> settings)
     {
         if (headers.Count == 0 || headers.Count != settings.Count)
             throw new UserError("設定の列数が一致しません。");
@@ -79,6 +84,15 @@ public static class Mapping
         {
             if (headers[i] != settings[i].Header)
                 throw new UserError($"{i + 1} 列目の設定が一致しません。");
+        }
+    }
+
+    // Export requires every column to be confirmed, including explicit Keep rules.
+    public static void Validate(IReadOnlyList<string> headers, IReadOnlyList<Assignment> settings)
+    {
+        ValidateHeaders(headers, settings);
+        for (int i = 0; i < headers.Count; i++)
+        {
             if (settings[i].Error is { } error)
                 throw new UserError($"{i + 1} 列目：{error}");
         }
@@ -87,9 +101,10 @@ public static class Mapping
     public static Layout Create(string name, IReadOnlyList<string> headers, IReadOnlyList<Assignment> settings,
         Guid? id = null)
     {
-        Validate(headers, settings);
+        ValidateHeaders(headers, settings);
         var layout = new Layout(1, id ?? Guid.NewGuid(), name, DateTimeOffset.UtcNow,
-            settings.Select((a, i) => new Column(i, a.Header, a.Rule.Method, a.Rule.Parameters)).ToArray());
+            settings.Select((a, i) => new Column(i, a.Header, a.Rule.Method, a.Rule.Parameters,
+                a.Origin == Origin.Candidate ? true : null)).ToArray());
         layout.Validate();
         return layout;
     }

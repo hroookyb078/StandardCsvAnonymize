@@ -31,9 +31,14 @@ public partial class MainWindow : Window
         _settings = _profile.Defaults;
         _dialogs = dialogs ?? new Dialogs(this, () => _library.Layouts);
         InitializeComponent();
+        Folders.Dialogs = _dialogs;
+        Folders.Report += message => Status.Text = message;
+        Folders.FileRequested += path => Open(path, _settings.InputEncoding, Folders.Root?.Item?.FullPath);
+        Folders.FolderRequested += OpenFolder;
         Editor.Session = _work.Key;
         Closed += (_, _) =>
         {
+            Folders.Clear();
             Editor.ClearSecret();
             _work.Dispose();
         };
@@ -77,7 +82,11 @@ public partial class MainWindow : Window
         }
         OptionsPanel.ShowOptions(_settings, _profile);
         _work.ConfigureNames(_settings.PersonalItems);
-        await Execute("レイアウトを読み込み中", async (_, _) => await LoadLibrary());
+        await Execute("レイアウトを読み込み中", async (_, _) =>
+        {
+            await LoadLibrary();
+            await PopulateGroups();
+        });
     }
 
     private static string Explain(Exception ex) => ex switch
@@ -193,6 +202,18 @@ public partial class MainWindow : Window
         OptionsPanel.Visibility = Show(SettingsTab.IsChecked == true);
     }
 
+    private void ChooseFolder(object sender, RoutedEventArgs e)
+    {
+        if (_dialogs.ChooseFolder() is { } path) OpenFolder(path);
+    }
+
+    private async void OpenFolder(string path) =>
+        await Execute("フォルダを読み込み中", async (_, token) =>
+        {
+            await Folders.OpenFolder(path, token);
+            Status.Text = "フォルダ名で展開・折りたたみ、CSV ファイル名で開きます。右クリックで場所の確認やパスのコピーができます。";
+        }, true);
+
     private void OpenCsv(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Title = "ヘッダー付き CSV を開く", Filter = "CSV ファイル (*.csv)|*.csv", AddToRecent = false };
@@ -216,7 +237,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private async void Open(string path, CsvEncoding code)
+    private async void Open(string path, CsvEncoding code, string? folderRoot = null)
     {
         if (!string.Equals(Path.GetExtension(path), ".csv", StringComparison.OrdinalIgnoreCase))
         {
@@ -226,7 +247,11 @@ public partial class MainWindow : Window
         if (!CanDiscard()) return;
         await Execute("CSV を検証中", async (progress, token) =>
         {
-            var data = await Task.Run(() => CsvService.Inspect(path, code, _settings.SampleSize, progress, token));
+            var data = await Task.Run(() =>
+            {
+                if (folderRoot != null) FolderCatalog.CheckEntry(folderRoot, path);
+                return CsvService.Inspect(path, code, _settings.SampleSize, progress, token);
+            }, token);
             token.ThrowIfCancellationRequested();
             // A different instance may have edited, deleted or added a matching layout.
             // Never restore from a stale cache if the library is unavailable.
@@ -249,6 +274,8 @@ public partial class MainWindow : Window
             OutputCode.SelectedValue = _settings.OutputEncoding;
             OutputLine.SelectedValue = _settings.OutputEnding;
             WorkTab.IsChecked = true;
+            Cancel.Visibility = Visibility.Collapsed;
+            var groupStatus = exact == null && !unavailable ? await TryGroup() : null;
             ResetFields();
             RenderLibrary(matches.Length == 1 ? matches[0].Id : null);
             Status.Text = matches.Length switch
@@ -258,7 +285,8 @@ public partial class MainWindow : Window
                 1 => "一致する設定があります。自動適用はオフです。復元するには「適用」を押してください。",
                 _ => $"{matches.Length} 件の設定が一致しました。レイアウトを選び「適用」を押してください。"
             };
-            if (data.Rows == 0) Status.Text = "ヘッダーのみの CSV です。データ行はありません。";
+            if (groupStatus != null) Status.Text = groupStatus;
+            if (data.Rows == 0) Status.Text += "　ヘッダーのみの CSV です。データ行はありません。";
             if (unavailable) Status.Text = "レイアウト保存先を参照できません。列はすべて未設定です。アプリ設定を確認してください。";
             if (_library.Unreadable > 0) Status.Text += $"　読み込めない設定が {_library.Unreadable} 件あります。";
         }, true);

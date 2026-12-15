@@ -48,16 +48,7 @@ public sealed class LayoutStore(string folder)
     }
 
     // Serialize writers across instances. Compare the version the user actually reviewed.
-    private FileStream Acquire()
-    {
-        Directory.CreateDirectory(folder);
-        try
-        {
-            return new FileStream(Path.Combine(folder, ".standardcsv.lock"), FileMode.OpenOrCreate,
-                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-        }
-        catch (IOException) { throw new UserError("レイアウトをロックできません。少し待ってから再試行してください。"); }
-    }
+    private FileStream Acquire() => WriteGuard.Acquire(folder, ".standardcsv.lock", "レイアウト");
 
     private Destination GetCurrent(Layout expected)
     {

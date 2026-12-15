@@ -2,7 +2,7 @@ using System.Text;
 
 namespace StandardCsvAnonymize.Core;
 
-public enum PersonalCategory { Direct, Indirect, Sensitive }
+public enum PersonalCategory { Direct, Indirect, Sensitive, Caution }
 public enum MatchMode { Partial, Exact }
 
 public sealed record PersonalTerm(string Name, PersonalCategory Category, MatchMode Match);

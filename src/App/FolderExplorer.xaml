@@ -1,0 +1,117 @@
+<UserControl x:Class="StandardCsvAnonymize.App.FolderExplorer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource Surface}" Padding="0,0,0,5">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="10,3,4,3">
+                <Button DockPanel.Dock="Right" x:Name="ClosePane" Style="{StaticResource Quiet}" Click="HidePane"
+                        ToolTip="フォルダビューを閉じる" AutomationProperties.Name="フォルダビューを閉じる">
+                    <Path Stroke="{StaticResource Muted}" StrokeThickness="1.6" Data="M1,1 L13,13 M1,13 L13,1"/>
+                </Button>
+                <Button DockPanel.Dock="Right" x:Name="Refresh" Style="{StaticResource Quiet}" Click="Reload"
+                        ToolTip="フォルダを再読み込み" AutomationProperties.Name="フォルダを再読み込み">
+                    <Path Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round" Data="M15,7 A7,7 0 1 0 14,12 M15,1 V7 H9"/>
+                </Button>
+                <TextBlock Text="フォルダ" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border DockPanel.Dock="Top" Background="{StaticResource Outline}" Height="1" Margin="0,0,0,4"/>
+            <TreeView x:Name="Tree" BorderThickness="0" Background="Transparent" Margin="3,0"
+                      AutomationProperties.Name="フォルダとファイル" PreviewKeyDown="TreeKey"
+                      VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
+                <TreeView.Resources>
+                    <Style TargetType="TreeViewItem">
+                        <Setter Property="IsExpanded" Value="{Binding Expanded, Mode=TwoWay}"/>
+                        <Setter Property="IsSelected" Value="{Binding Selected, Mode=TwoWay}"/>
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                        <EventSetter Event="Expanded" Handler="ExpandNode"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TreeViewItem">
+                                    <StackPanel>
+                                        <Border x:Name="Row" CornerRadius="4" Background="Transparent">
+                                            <DockPanel>
+                                                <ToggleButton x:Name="Toggle" Focusable="False" Width="19" Background="Transparent"
+                                                              Cursor="Hand" AutomationProperties.Name="展開または折りたたみ"
+                                                              IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border Background="Transparent">
+                                                                <Path x:Name="Arrow" Stroke="{StaticResource Muted}" StrokeThickness="1.6"
+                                                                      StrokeLineJoin="Round" Data="M1,1 L6,6 L1,11" HorizontalAlignment="Center"
+                                                                      VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="Arrow" Property="RenderTransform">
+                                                                        <Setter.Value><RotateTransform Angle="90"/></Setter.Value>
+                                                                    </Setter>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                                <ContentPresenter x:Name="PART_Header" ContentSource="Header"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ItemsPresenter x:Name="Children" Margin="14,0,0,0"/>
+                                    </StackPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsExpanded" Value="False">
+                                            <Setter TargetName="Children" Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter TargetName="Toggle" Property="Visibility" Value="Hidden"/>
+                                        </Trigger>
+                                        <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{StaticResource Canvas}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{StaticResource Mint}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TreeView.Resources>
+                <TreeView.ItemTemplate>
+                    <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                        <Border x:Name="Header" Background="Transparent" Height="29" Padding="1,0,6,0" ToolTip="{Binding Item.FullPath}"
+                                MouseLeftButtonDown="SelectItem" MouseRightButtonDown="SelectItem" MouseLeftButtonUp="OpenItem"
+                                IsHitTestVisible="{Binding IsItem}">
+                            <Border.ContextMenu>
+                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                    <MenuItem Header="開く" IsEnabled="{Binding Item.CanOpen}" Click="OpenSelected" InputGestureText="Enter"/>
+                                    <MenuItem Header="エクスプローラーで開く" Click="ShowSelected"/>
+                                    <MenuItem Header="パスをコピー" Click="CopySelected"/>
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="Icon" VerticalAlignment="Center" Margin="0,0,6,0" Stroke="#71859A" StrokeThickness="1.2"
+                                      StrokeLineJoin="Round" Data="M2,0 H10 L14,4 V16 H2 Z M10,0 V4 H14 M5,8 H11 M5,11 H10"/>
+                                <TextBlock x:Name="Label" Text="{Binding Name}" VerticalAlignment="Center" FontSize="13"
+                                           Foreground="{StaticResource Muted}"/>
+                            </StackPanel>
+                        </Border>
+                        <HierarchicalDataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Item.CanOpen}" Value="True">
+                                <Setter TargetName="Header" Property="Cursor" Value="Hand"/>
+                                <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Ink}"/>
+                                <Setter TargetName="Icon" Property="Stroke" Value="{StaticResource Accent}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Item.IsFolder}" Value="True">
+                                <Setter TargetName="Icon" Property="Stroke" Value="#A56716"/>
+                                <Setter TargetName="Icon" Property="Fill" Value="#FFE0A1"/>
+                                <Setter TargetName="Icon" Property="Data" Value="M0,1 H6 L8,3 H16 V13 H0 Z M0,5 H16"/>
+                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsItem}" Value="False">
+                                <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </HierarchicalDataTemplate.Triggers>
+                    </HierarchicalDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+        </DockPanel>
+    </Border>
+</UserControl>

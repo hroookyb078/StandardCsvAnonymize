@@ -8,11 +8,32 @@ public partial class MainWindow
 {
     private const int PreviewPageSize = 128;
 
+    private void FitWorkPage(object sender, SizeChangedEventArgs e)
+    {
+        Folders.Width = Math.Clamp(e.NewSize.Width - 764, 160, 202);
+    }
+
+    private void FitFilters(object sender, SizeChangedEventArgs e)
+    {
+        bool wrap = e.NewSize.Width < 745;
+        Grid.SetRow(Filters, wrap ? 1 : 0);
+        Grid.SetColumn(Filters, wrap ? 0 : 2);
+        Grid.SetColumnSpan(Filters, wrap ? 4 : 1);
+        Filters.HorizontalAlignment = HorizontalAlignment.Right;
+        Filters.Margin = new Thickness(0, wrap ? 3 : 0, 0, 0);
+        bool compact = e.NewSize.Width < 570;
+        DirectLabel.Text = compact ? " 直接　" : " 直接識別子　";
+        IndirectLabel.Text = compact ? " 間接　" : " 間接識別子　";
+        SensitiveLabel.Text = compact ? " 機微　" : " 機微情報　";
+        CautionLabel.Text = compact ? " 要注意　" : " 要注意情報　";
+        OutputLabel.Text = compact ? "出力" : "出力文字コード";
+    }
+
     private void RefreshActions()
     {
-        bool ready = _work.Ready && !Editor.HasDraft;
-        SaveNew.IsEnabled = Run.IsEnabled = ready;
-        Update.IsEnabled = ready && _work.Active != null;
+        Run.IsEnabled = _work.Ready && !Editor.HasDraft;
+        SaveNew.IsEnabled = _work.Loaded && !Editor.HasDraft;
+        Update.IsEnabled = SaveNew.IsEnabled && _work.Active != null;
         Update.ToolTip = _work.Active == null ? "一致する設定を適用してから更新できます。" :
             $"「{_work.Active.Name}」の設定を上書き";
         Unapply.IsEnabled = _work.Active != null || _work.Fields.Any(f => f.Setting.Origin != Origin.Manual ||
@@ -22,6 +43,18 @@ public partial class MainWindow
         LayoutHint.Visibility = Show(Layouts.SelectedItem == null);
         LayoutHint.Text = Layouts.IsEnabled ? "レイアウトを選択" : "保存済みレイアウトなし";
         Welcome.Visibility = Show(!_work.Loaded);
+        UpdateGroupActions();
+        FirstSample.IsEnabled = PreviousSample.IsEnabled = _work.SampleNumber > 1;
+        LastSample.IsEnabled = NextSample.IsEnabled = _work.SampleNumber < _work.SampleCount;
+    }
+
+    private void ChangeSample(object sender, RoutedEventArgs e)
+    {
+        int next = sender == FirstSample ? 1 : sender == LastSample ? _work.SampleCount :
+            _work.SampleNumber + (sender == NextSample ? 1 : -1);
+        _work.ShowSample(next);
+        Editor.RefreshSample(_work.SampleNumber);
+        RefreshActions();
     }
 
     private void ResetFields()
@@ -37,6 +70,7 @@ public partial class MainWindow
         PreviewRange.Visibility = Show(count > PreviewPageSize);
         _changing = false;
         BuildTable();
+        Editor.RefreshSample(_work.SampleNumber);
         ShowPreview();
     }
 
@@ -104,11 +138,11 @@ public partial class MainWindow
             $"\n\nこのうち {keeps.Length} 列は「保持」です。元の値がそのまま出力されます。\n" +
             string.Join("、", keeps.Take(12).Select(f => $"{f.Number} 列目")) + (keeps.Length > 12 ? " ほか" : "");
         if (Editor.HasDraft) { Warn("編集中の設定を先に反映してください。"); return; }
-        if (!Confirm($"絞り込み対象外を含む全 {candidates.Length} 列の候補を承認しますか？" + warning,
-                "テンプレートの候補を承認")) return;
+        if (!Confirm($"レイアウトから流用した承認待ちの全 {candidates.Length} 列を承認しますか？\n絞り込みで非表示の列も対象です。" + warning,
+                "流用した列設定を一括承認")) return;
         _work.Approve();
         BuildTable();
-        Status.Text = "候補を承認しました。新規・重複の列があれば手動で設定してください。";
+        Status.Text = "流用した列設定を承認しました。新規・重複の列があれば手動で設定してください。";
     }
 
     private void SwitchPreview(object sender, RoutedEventArgs e)

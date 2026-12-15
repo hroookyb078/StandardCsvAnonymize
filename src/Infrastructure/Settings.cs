@@ -40,6 +40,7 @@ public sealed record PersonalDictionary(int SchemaVersion, PersonalTerm[] Items)
     public static void Export(PersonalTerm[] items, Destination destination, bool overwrite)
     {
         _ = new PersonalNames(items);
+        SettingsProfile.ValidateExport(destination, personalItems: true);
         JsonFiles.Write(destination, new PersonalDictionary(1, items), overwrite);
     }
 }
@@ -125,9 +126,7 @@ public sealed class SettingsProfile
     {
         value.Validate();
         Directory.CreateDirectory(value.LayoutFolder);
-        Directory.CreateDirectory(Folder);
-        using var guard = new FileStream(Path.Combine(Folder, ".standardcsv-settings.lock"),
-            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        using var guard = WriteGuard.Acquire(Folder, ".standardcsv-settings.lock", "アプリ設定");
         var config = new Destination(ConfigPath);
         var terms = new Destination(TermsPath);
         if ((config.Exists && File.GetAttributes(ConfigPath).HasFlag(FileAttributes.ReadOnly)) ||
@@ -159,6 +158,7 @@ public sealed class SettingsProfile
         string name = Path.GetFileName(target.Path);
         if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
             name.EndsWith(".layout.json", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(GroupStore.Extension, StringComparison.OrdinalIgnoreCase) ||
             new[] { Config, Legacy }.Contains(name, StringComparer.OrdinalIgnoreCase) ||
             (!personalItems && name.Equals(Terms, StringComparison.OrdinalIgnoreCase)))
             throw new UserError("共有用に別の JSON ファイル名を指定してください。設定ファイルの名前は使用できません。");

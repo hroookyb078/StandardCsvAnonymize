@@ -107,11 +107,10 @@
         </Setter>
     </Style>
     <Style TargetType="TabItem">
-        <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <Border x:Name="Tile" Margin="0,0,4,0" Background="Transparent" CornerRadius="6,6,0,0">
+                    <Border x:Name="Tile" Cursor="Hand" Margin="0,0,4,0" Background="Transparent" CornerRadius="6,6,0,0">
                         <Border x:Name="Indicator" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="17,9,17,7">
                             <ContentPresenter x:Name="Title" ContentSource="Header" TextElement.Foreground="{StaticResource Muted}" TextElement.FontWeight="SemiBold"/>
                         </Border>

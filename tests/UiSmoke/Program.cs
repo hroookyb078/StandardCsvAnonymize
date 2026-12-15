@@ -10,7 +10,7 @@ using StandardCsvAnonymize.Core;
 using StandardCsvAnonymize.Infrastructure;
 using Microsoft.Win32;
 
-internal static class Program
+internal static partial class Program
 {
     private sealed class TestDialogs : IDialogs
     {
@@ -20,7 +20,25 @@ internal static class Program
         public string LastQuestion { get; private set; } = "";
         public string LastNotification { get; private set; } = "";
         public string? Choose(FileDialog dialog) => Path;
-        public string? AskName(string title, string initial, string? message) => Name;
+        public string? ChooseFolder() => Path;
+        public FolderEntry? InExplorer { get; private set; }
+        public string? Copied { get; private set; }
+        public void ShowInExplorer(FolderEntry entry) => InExplorer = entry;
+        public void CopyPath(string path) => Copied = path;
+        public string? AskName(string title, string initial, string? message, bool group = false) => Name;
+        public int GroupPrompts { get; private set; }
+        public int Conflicts { get; private set; }
+        public int? Choice { get; set; } = 1;
+        public bool ApplyGroup(MaskingGroup group, string[] headers)
+        {
+            GroupPrompts++;
+            return Accept;
+        }
+        public int? Resolve(GroupConflict conflict)
+        {
+            Conflicts++;
+            return Choice;
+        }
         public bool Confirm(string message, string title)
         {
             LastQuestion = message;
@@ -52,6 +70,17 @@ internal static class Program
         };
         try { return app.Run(); }
         finally { Directory.Delete(folder, true); }
+    }
+
+    private static void Check(bool test, string description)
+    {
+        if (!test) throw new InvalidOperationException(description);
+    }
+
+    private static void Click(Button button)
+    {
+        Check(button.IsEnabled, "Button disabled: " + button.Content);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     private static async Task Verify(string root, string? pictures)
@@ -98,17 +127,6 @@ internal static class Program
             encoder.Save(file);
         }
 
-        static void Check(bool test, string description)
-        {
-            if (!test) throw new InvalidOperationException(description);
-        }
-
-        static void Click(Button button)
-        {
-            Check(button.IsEnabled, "Button disabled: " + button.Content);
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        }
-
         await Render("welcome");
         Check(OptionsPage.Notices().Contains(".NET Foundation"), "Embedded licenses");
         Check(w.Welcome.IsVisible, "Welcome");
@@ -117,7 +135,11 @@ internal static class Program
         help.Top = help.Left = -12000;
         help.ShowInTaskbar = false;
         await Render("guide", help);
-        Check(help.IsVisible && help.Topics.Items.Count == 5, "Dedicated guide");
+        Check(help.IsVisible && help.Topics.Items.Count == 6, "Dedicated guide");
+        var contents = string.Join(" ", HelpWindow.Pages.Select(p =>
+            p.Name + p.Title + p.Lead + p.Description + p.Emphasis + string.Join(" ", p.Sections.Select(i => i.Title + i.Body))));
+        Check(!new[] { "職員番号", "人事", "給与", "M候補", "M設定済" }.Any(contents.Contains) &&
+            contents.Contains("社員番号") && contents.Contains("マスキンググループ"), "Guide examples for businesses");
         help.Topics.SelectedIndex = 2;
         await Render("cautions", help);
         Check(help.Reader.DataContext is HelpWindow.Topic { Sections.Length: 6 } page &&
@@ -141,9 +163,9 @@ internal static class Program
         w.Height = 820;
         Check(vm.Candidates == 9 && vm.Pending == 10 && !w.Run.IsEnabled, "Template protection");
         Check(vm.Fields[1].Personal && vm.Fields[1].Masked && !vm.Fields[0].Masked, "Distinct field markers");
-        Check(w.Fields.Columns.Take(4).Select(c => c.Header.ToString()).SequenceEqual(["No.", "M候補", "M設定済", "ヘッダー"]),
+        Check(w.Fields.Columns.Take(4).Select(c => c.Header.ToString()).SequenceEqual(["No.", "候補", "設定済", "ヘッダー"]),
             "Dedicated marker columns");
-        Check(!vm.Fields[1].MaskConfirmed && vm.Fields[1].CandidateMark == "●" && vm.Fields[2].CandidateMark == "■",
+        Check(!vm.Fields[1].MaskConfirmed && vm.Fields[1].CandidateMark == "●" && vm.Fields[2].CandidateMark == "●" && vm.Fields[2].OrangeMark,
             "Unapproved columns stay marked");
         w.OnlyPersonal.IsChecked = true;
         Check(w.Fields.Items.Count == 7, "Filter all personal columns");
@@ -282,8 +304,10 @@ internal static class Program
         optionsPage.AutoApply.IsChecked = false;
         optionsPage.PersonalTab.IsSelected = true;
         await Render("names-small");
-        Check(optionsPage.Names.Items.Count == 67, "All 67 supplied terms");
         optionsPage.NameInput.Text = "特記事項";
+        Check(optionsPage.PersonalTab.Cursor != Cursors.Hand && ((FrameworkElement)optionsPage.PersonalTab.Content).Cursor != Cursors.Hand &&
+            optionsPage.AddName.Cursor == Cursors.Hand && optionsPage.NameInput.Cursor != Cursors.Hand, "Only interactive controls use hand cursor");
+        Check(optionsPage.Names.Items.Count == 67, "All 67 supplied terms");
         optionsPage.Category.SelectedValue = PersonalCategory.Sensitive;
         optionsPage.Match.SelectedValue = MatchMode.Exact;
         Click(optionsPage.AddName);
@@ -400,7 +424,7 @@ internal static class Program
         dialogs.Path = demo;
         Click(w.OpenAnother);
         await Render("advanced");
-        Check(vm.Fields[6].CandidateMark == "▲" && vm.Fields[1].CandidateMark == "■", "Sensitive and indirect");
+        Check(vm.Fields[6].CandidateMark == "▲" && vm.Fields[1].CandidateMark == "●" && vm.Fields[1].OrangeMark, "Sensitive and indirect");
         w.Fields.SelectedIndex = 1;
         w.Editor.Methods.SelectedValue = Method.RoundDate;
         w.Editor.DatePrecision.SelectedValue = DateUnit.Month;
@@ -473,6 +497,8 @@ internal static class Program
         dialogs.Name = "社員番号のハッシュ";
         Click(w.SaveNew);
         await Render();
+        w.SettingsTab.IsChecked = true;
+        await VerifyWorkspaceFeatures(w, vm, dialogs, root, options.LayoutFolder, Render);
         w.SettingsTab.IsChecked = true;
         optionsPage.Groups.SelectedIndex = 0;
         await Render("options");

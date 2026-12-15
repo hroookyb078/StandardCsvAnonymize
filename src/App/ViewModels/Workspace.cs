@@ -44,14 +44,15 @@ public static class Labels
 
     public static string Caption(this PersonalCategory category) => category switch
     {
-        PersonalCategory.Direct => "直接識別子", PersonalCategory.Indirect => "間接識別子", _ => "機微情報"
+        PersonalCategory.Direct => "直接識別子", PersonalCategory.Indirect => "間接識別子",
+        PersonalCategory.Sensitive => "機微情報", _ => "要注意情報"
     };
 
     public static string Caption(this MatchMode match) => match == MatchMode.Exact ? "完全一致" : "部分一致";
 
     public static string Symbol(this PersonalCategory category) => category switch
     {
-        PersonalCategory.Direct => "●", PersonalCategory.Indirect => "■", _ => "▲"
+        PersonalCategory.Direct or PersonalCategory.Indirect => "●", _ => "▲"
     };
 
     public static string Caption(this CsvEncoding code) => code switch
@@ -102,6 +103,7 @@ public sealed class FieldView(int index, Assignment setting, string? example, Se
     public bool Personal => Matched != null;
     public bool Masked => setting.Rule.Method is not (Method.Unset or Method.Keep);
     public bool MaskConfirmed => Masked && !Pending;
+    public bool OrangeMark => !MaskConfirmed && Matched?.Category is PersonalCategory.Indirect or PersonalCategory.Caution;
     public string CandidateMark => Matched == null ? "" : MaskConfirmed ? "●" : Matched.Category.Symbol();
     public string? CandidateHint => Matched == null ? null :
         $"{Matched.Category.Caption()}・{Matched.Name}（{Matched.Match.Caption()}）" +
@@ -114,9 +116,15 @@ public sealed class FieldView(int index, Assignment setting, string? example, Se
     public Assignment Setting => setting;
     public int Number => index + 1;
     public string Header => Labels.Cell(setting.Header);
-    public string? Example => example;
-    public string Before => Labels.Cell(example);
-    public string After => Transform(example);
+    public string? Example { get; private set; } = example;
+    public string Before => Labels.Cell(Example);
+    public string After => Transform(Example);
+    internal void ShowExample(string? value)
+    {
+        Example = value;
+        PropertyChanged?.Invoke(this, new(nameof(Before)));
+        PropertyChanged?.Invoke(this, new(nameof(After)));
+    }
     public string MethodName => setting.Rule.Method.Caption();
     public string Parameter => setting.Rule.Describe();
     public bool Pending { get; } = setting.Error != null;
@@ -128,6 +136,7 @@ public sealed class FieldView(int index, Assignment setting, string? example, Se
         Origin.New => "新規",
         Origin.Conflict => "重複・競合",
         Origin.Exact => "復元済み",
+        Origin.Group => "グループ",
         Origin.Approved => "承認済み",
         _ => Pending ? "未設定" : "設定済み"
     };
@@ -174,6 +183,16 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public int Candidates => Fields.Count(f => f.Candidate);
     public int Kept => Fields.Count(f => f.Keep);
     public bool Ready => Loaded && Pending == 0;
+    public int SampleCount => Data?.Sample.Length ?? 0;
+    public int SampleNumber { get; private set; }
+    public void ShowSample(int number)
+    {
+        if (number < 1 || number > SampleCount || SampleNumber == number) return;
+        SampleNumber = number;
+        var sample = Data!.Sample[number - 1];
+        for (int i = 0; i < Fields.Length; i++) Fields[i].ShowExample(sample[i]);
+        PropertyChanged?.Invoke(this, new(nameof(SampleNumber)));
+    }
     public string FileName => Path.GetFileName(Data?.Path) ?? "";
     public string FileDetails => Data == null ? "" :
         $"{Data.Rows:N0} 行  /  {Fields.Length:N0} 列     {Data.Encoding.Caption()}  ·  {(Data.MixedEndings ? "改行混在" : Data.FirstEnding.Caption())}";
@@ -181,11 +200,12 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public string Summary => $"設定済み {Fields.Length - Pending:N0} / {Fields.Length:N0} 列　保持 {Kept:N0} 列";
     public string Remaining => $"未設定 {Pending:N0}";
     public string Applied => (Active == null ? "新規レイアウト" : Active.Name) + (Dirty ? "  ● 未保存" : "");
-    public string ApproveText => $"候補を承認 ({Candidates})";
+    public string ApproveText => $"一括承認 ({Candidates})";
 
     public void Load(Preview preview, Layout? exact = null)
     {
         Data = preview;
+        SampleNumber = SampleCount > 0 ? 1 : 0;
         Active = exact;
         Dirty = false;
         Rebuild(exact == null ? Mapping.Empty(preview.Headers) : Mapping.Apply(exact, preview.Headers));
@@ -194,6 +214,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public void Close()
     {
         Data = null;
+        SampleNumber = 0;
         Fields = [];
         Active = null;
         Dirty = false;
@@ -214,6 +235,22 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
             plan[field.Number - 1] = new Assignment(field.Setting.Header, rule, Origin.Manual);
         Dirty = true;
         Rebuild(plan);
+    }
+
+    public void ApplyGroup(Assignment[] plan)
+    {
+        if (plan.SequenceEqual(Plan())) return;
+        Dirty |= Active != null || Fields.Any(f => f.Setting.Rule.Method != Method.Unset);
+        Rebuild(plan);
+    }
+
+    public void GroupSaved(MaskingGroup group)
+    {
+        if (Active != null || !Dirty || Pending != 0) return;
+        var rules = group.Entries.ToDictionary(e => e.Header, e => e.ToRule(), StringComparer.Ordinal);
+        if (Fields.Any(f => !rules.TryGetValue(f.Setting.Header, out var rule) || rule != f.Setting.Rule)) return;
+        Dirty = false;
+        Changed();
     }
 
     public void Approve()
@@ -237,8 +274,8 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
 
     private void Rebuild(Assignment[] plan)
     {
-        var first = Data!.Sample.FirstOrDefault();
-        Fields = plan.Select((a, i) => new FieldView(i, a, first?[i], Key)).ToArray();
+        var sample = SampleNumber > 0 ? Data!.Sample[SampleNumber - 1] : null;
+        Fields = plan.Select((a, i) => new FieldView(i, a, sample?[i], Key)).ToArray();
         foreach (var field in Fields) field.MarkPersonal(_names);
         Changed();
     }

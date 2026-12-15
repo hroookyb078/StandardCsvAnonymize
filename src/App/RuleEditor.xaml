@@ -78,7 +78,7 @@
                 </StackPanel>
                 <Border Background="{StaticResource Canvas}" CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
                     <StackPanel>
-                        <TextBlock Text="変換前（先頭行）" Style="{StaticResource Note}"/>
+                        <TextBlock x:Name="BeforeLabel" Text="変換前" Style="{StaticResource Note}"/>
                         <TextBlock x:Name="Before" Margin="0,3,0,10" TextWrapping="Wrap"/>
                         <TextBlock Text="変換後の例" Style="{StaticResource Note}"/>
                         <TextBlock x:Name="After" Foreground="{StaticResource Accent}" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>

@@ -9,8 +9,14 @@ try {
     }
     $digests = foreach ($rid in @('win-arm64', 'win-x64')) {
         $folder = Join-Path 'artifacts' $rid
-        # Omit debug symbols with workstation paths from redistributable assemblies.
-        dotnet publish src/App/App.csproj -c Release -r $rid --self-contained true --no-restore -m:1 -p:UseSharedCompilation=false -p:ContinuousIntegrationBuild=true -p:DebugType=none -o $folder | Out-Host
+        # Recompile all project references. A previous incremental build may still contain
+        # embedded debug documents with absolute workstation paths.
+        $options = @('src/App/App.csproj', '-c', 'Release', '-r', $rid, '--self-contained', 'true',
+            '--no-restore', '-m:1', '-p:UseSharedCompilation=false', '-p:ContinuousIntegrationBuild=true',
+            '-p:DebugType=none', '-p:DebugSymbols=false')
+        dotnet build @options --no-incremental | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Clean build failed for $rid" }
+        dotnet publish @options --no-build -o $folder | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Publish failed for $rid" }
         $files = @(Get-ChildItem -LiteralPath $folder -File -Recurse -Force)
         if ($files.Count -ne 1 -or $files[0].Name -ne 'StandardCsvAnonymize.exe') {

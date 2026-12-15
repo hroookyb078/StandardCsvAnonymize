@@ -31,7 +31,7 @@
 *.rar
 
 # Layout exports can have any JSON filename and contain headers and fixed values.
-# This also covers setting.json, personal-items.json, legacy settings.json and *.layout.json.
+# This covers setting.json, personal-items.json, legacy settings.json, *.layout.json and *.group.json.
 .standardcsv-*.lock
 .standardcsv-*.tmp
 *.[Jj][Ss][Oo][Nn]

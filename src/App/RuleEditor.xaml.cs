@@ -62,6 +62,14 @@ public partial class RuleEditor : UserControl
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
+    // Refresh the examples without reloading controls or losing the user's uncommitted parameters.
+    internal void RefreshSample(int number)
+    {
+        BeforeLabel.Text = number == 0 ? "変換前（データなし）" : $"変換前（{number} 件目）";
+        Before.Text = _first?.Before ?? "—";
+        ValidateDraft();
+    }
+
     private void LoadOptions(Method method, Parameters p)
     {
         CharacterBox.Visibility = Show(method is Method.MaskCharacters or Method.Partial or Method.ReplaceDigits);
@@ -92,7 +100,7 @@ public partial class RuleEditor : UserControl
             Method.ReplaceDigits => "全角を含む数字を置換します。数字以外の文字は残ります。",
             Method.MaskCharacters => "絵文字や結合文字は書記素単位で数えます。",
             Method.Partial => "指定部分は元のまま残ります。保持数の合計以下の短い値は全体を伏せます。",
-            Method.FixedValue => "固定値はレイアウトに保存されます。",
+            Method.FixedValue => "固定値はレイアウトやグループに平文で保存されます。",
             Method.FixedDate => "元の値が日付でない場合も置換します。",
             Method.RegexReplace => @"例：\d+ を *** に置換。$1 でグループを参照できます。一致しない部分は残ります。",
             Method.RoundDate => "西暦の年月日を年初・月初・当日にそろえ、時刻を除きます。判別できないときは出力を中止します。",

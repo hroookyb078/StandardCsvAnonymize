@@ -4,6 +4,21 @@ using Microsoft.Win32.SafeHandles;
 
 namespace StandardCsvAnonymize.Infrastructure;
 
+internal static class WriteGuard
+{
+    // Create the lock atomically. A pre-existing file or link is never ours to delete on close.
+    public static FileStream Acquire(string folder, string file, string label)
+    {
+        Directory.CreateDirectory(folder);
+        try
+        {
+            return new FileStream(Path.Combine(folder, file), FileMode.CreateNew,
+                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (IOException) { throw new UserError($"{label}をロックできません。保存先を確認し、少し待ってから再試行してください。"); }
+    }
+}
+
 internal readonly record struct FileStamp(uint Volume, ulong Index, long Size, long Modified)
 {
     [StructLayout(LayoutKind.Sequential)]

@@ -30,7 +30,7 @@ foreach ($rid in $Runtimes) {
     try {
         Copy-Item -LiteralPath $inputExe -Destination $exe
         Set-Content -LiteralPath $prefs -Encoding ascii -Value '{"schemaVersion":1,"sampleSize":147,"autoApply":false,"layoutFolder":"Layouts"}'
-        Set-Content -LiteralPath $items -Encoding ascii -Value '{"schemaVersion":1,"items":[{"name":"DEMO_ID","category":"Direct","match":"Exact"}]}'
+        Set-Content -LiteralPath $items -Encoding ascii -Value '{"schemaVersion":1,"items":[{"name":"DEMO_NOTE","category":"Caution","match":"Exact"}]}'
         # Start away from the EXE. Inspect only this new process and its temporary profile.
         $process = Start-Process -FilePath $exe -WorkingDirectory $root -WindowStyle Hidden -PassThru
         $end = [DateTime]::UtcNow.AddSeconds(45)
@@ -44,6 +44,9 @@ foreach ($rid in $Runtimes) {
         if ($window.Current.ProcessId -ne $process.Id) { throw "Wrong test window" }
         $select = [System.Windows.Automation.SelectionItemPattern]::Pattern
         $value = [System.Windows.Automation.ValuePattern]::Pattern
+        foreach ($id in "OpenFirstFolder", "Groups", "NewGroup") {
+            $null = Find-ApplicationElement $window $id
+        }
         (Find-ApplicationElement $window "SettingsTab").GetCurrentPattern($select).Select()
         $sample = (Find-ApplicationElement $window "Sample").GetCurrentPattern($value).Current.Value
         if ($sample -ne "147") { throw "$rid did not load adjacent setting.json" }
@@ -55,7 +58,7 @@ foreach ($rid in $Runtimes) {
         if ($count -notmatch '^1\s') { throw "$rid did not load adjacent personal-items.json" }
         $null = $process.CloseMainWindow()
         if (-not $process.WaitForExit(12000) -or $process.ExitCode -ne 0) { throw "$rid failed to exit" }
-        "$rid portable EXE passed: 147 rows, relative layout directory, one personal term"
+        "$rid portable EXE passed: group and folder controls, 147 rows, relative layout directory, one caution term"
     }
     finally {
         if ($process) {
