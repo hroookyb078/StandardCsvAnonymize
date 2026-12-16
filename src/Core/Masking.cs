@@ -18,7 +18,8 @@ public enum Rounding { Up, Down, Nearest }
 public sealed record Parameters(
     string? Character = null, string? Value = null, int? Prefix = null, int? Suffix = null,
     bool? ReplaceEmpty = null, string? Pattern = null, string? Replacement = null,
-    DateUnit? DateUnit = null, AddressLevel? AddressLevel = null, int? Digits = null, Rounding? Rounding = null);
+    DateUnit? DateUnit = null, AddressLevel? AddressLevel = null, int? Digits = null, Rounding? Rounding = null,
+    HmacOutput? Hmac = null);
 
 public sealed record Rule(Method Method, Parameters Parameters, string? Reason = null)
 {
@@ -40,8 +41,10 @@ public sealed record Rule(Method Method, Parameters Parameters, string? Reason =
             {
                 case Method.Unset:
                     return "処理方法を選択してください。";
-                case Method.Keep or Method.Blank or Method.HmacSha256 when p == new Parameters():
+                case Method.Keep or Method.Blank when p == new Parameters():
                     return null;
+                case Method.HmacSha256 when p == new Parameters(Hmac: p.Hmac):
+                    return p.Hmac?.Validate();
                 case Method.RegexReplace when p == new Parameters(Pattern: p.Pattern, Replacement: p.Replacement):
                     return RegexSubstitution.Validate(p.Pattern, p.Replacement);
                 case Method.RoundDate when p == new Parameters(DateUnit: p.DateUnit):
@@ -81,6 +84,12 @@ public sealed record Rule(Method Method, Parameters Parameters, string? Reason =
     {
         if (Error is { } error) throw new UserError(error);
         var p = Parameters;
+        if (Method == Method.HmacSha256)
+        {
+            if (key == null) throw new UserError("HMAC の秘密鍵がありません。");
+            var output = p.Hmac ?? HmacOutput.Default;
+            return value => key.Hash(value, output);
+        }
         return Method switch
         {
             Method.Keep => text => text,
@@ -94,7 +103,6 @@ public sealed record Rule(Method Method, Parameters Parameters, string? Reason =
             Method.RoundDate => text => Generalize.Date(text, p.DateUnit!.Value),
             Method.TrimAddress => text => Generalize.Address(text, p.AddressLevel!.Value),
             Method.RoundNumber => text => Generalize.Numbers(text, p.Digits!.Value, p.Rounding!.Value),
-            Method.HmacSha256 => (key ?? throw new UserError("HMAC の秘密鍵がありません。")).Hash,
             _ => throw new UserError("未対応の処理方法です。")
         };
     }

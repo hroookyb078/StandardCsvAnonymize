@@ -190,7 +190,7 @@ internal static class JsonFiles
         AllowDuplicateProperties = false,
         MaxDepth = 12,
         Converters = { new StrictEnum<Method>(), new StrictEnum<CsvEncoding>(), new StrictEnum<LineEnding>(),
-            new StrictEnum<DateUnit>(), new StrictEnum<AddressLevel>(), new StrictEnum<Rounding>(),
+            new StrictEnum<DateUnit>(), new StrictEnum<AddressLevel>(), new StrictEnum<Rounding>(), new StrictEnum<HmacFormat>(),
             new StrictEnum<PersonalCategory>(), new StrictEnum<MatchMode>() }
     };
 

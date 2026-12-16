@@ -391,8 +391,28 @@ public partial class MainWindow : Window
                 (data.MixedEndings ? "入力と同じ（混在）" : data.FirstEnding.Caption()) : options.Ending.Caption();
             int partial = plan.Count(a => a.Rule.Method is Method.Partial or Method.ReplaceDigits or Method.RegexReplace
                 or Method.TrimAddress or Method.RoundDate or Method.RoundNumber);
-            if (plan.Any(a => a.Rule.Method == Method.HmacSha256))
-                warning += "\n\nHMAC は起動中の共通鍵を使用します。再起動すると鍵が変わります。";
+            var outputs = plan.Where(a => a.Rule.Method == Method.HmacSha256)
+                .Select(a => a.Rule.Parameters.Hmac ?? HmacOutput.Default).Distinct().ToArray();
+            if (outputs.Length > 0)
+            {
+                warning += "\n\nHMAC　" + string.Join("、", outputs.Take(3).Select(o => o.Describe())) +
+                    (outputs.Length > 3 ? $" ほか {outputs.Length - 3} 種類" : "") +
+                    "\n照合する列は鍵・形式・桁数を揃えてください。再起動すると鍵が変わります。";
+                if (outputs.Any(o => o.Length < HmacOutput.Maximum(o.Format)))
+                {
+                    Stage.Text = "サンプルの HMAC 出力を確認中";
+                    var collisions = await Task.Run(() => CsvService.HmacSampleCollisions(data, plan, _work.Key, token), token);
+                    warning += "\n短い桁数では重複が起こり得ます。全件の一意性は保証されません。";
+                    if (collisions.Length > 0)
+                        warning += $"\n【重複あり】サンプルの {string.Join("、", collisions.Take(8))} 列目" +
+                            (collisions.Length > 8 ? $" ほか {collisions.Length - 8} 列" : "") +
+                            "で異なる元の値が同じ結果になりました。照合に使う場合は桁数を増やしてください。";
+                }
+                if (outputs.Any(o => o.Format == HmacFormat.Digits))
+                    warning += "\n数字のみの列は、先頭の 0 や桁数を保つため文字列として取り込んでください。";
+                if (outputs.Any(o => o.Format is HmacFormat.Letters or HmacFormat.Base64 or HmacFormat.Base64Url))
+                    warning += "\n英字のみ・Base64・Base64URL の照合では大文字と小文字を区別してください。";
+            }
             if (_work.Fields.Count(f => f.Personal && f.Keep) is > 0 and var risk)
                 warning += $"\n\n個人情報の候補のうち {risk} 列を「保持」で出力します。";
             string message = $"{data.Rows:N0} 行 / {plan.Length:N0} 列　保持 {_work.Kept} 列　一部を残す処理 {partial} 列\n" +

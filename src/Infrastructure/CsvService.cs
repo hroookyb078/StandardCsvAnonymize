@@ -94,6 +94,35 @@ public static class CsvService
             file.Length, Convert.ToHexString(sha.Hash!));
     }
 
+    // Only compare the existing preview, one column at a time. The caller receives column
+    // numbers, never inputs or converted identifiers. Repeated identical inputs are expected.
+    public static int[] HmacSampleCollisions(Preview preview, IReadOnlyList<Assignment> assignments, SessionKey key,
+        CancellationToken token = default)
+    {
+        Mapping.Validate(preview.Headers, assignments);
+        var columns = new List<int>();
+        for (int column = 0; column < assignments.Count; column++)
+        {
+            var rule = assignments[column].Rule;
+            if (rule.Method != Method.HmacSha256) continue;
+            var convert = rule.Compile(key);
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int row = 0; row < preview.Sample.Length; row++)
+            {
+                token.ThrowIfCancellationRequested();
+                string input = preview.Sample[row][column];
+                if (input.Length == 0) continue;
+                string result = convert(input);
+                if (!seen.TryAdd(result, row) && preview.Sample[seen[result]][column] != input)
+                {
+                    columns.Add(column + 1);
+                    break;
+                }
+            }
+        }
+        return columns.ToArray();
+    }
+
     public static Result Export(Preview preview, IReadOnlyList<Assignment> assignments, Destination destination,
         bool overwrite = false, OutputOptions? options = null, IProgress<ProgressInfo>? progress = null,
         CancellationToken token = default, SessionKey? key = null)

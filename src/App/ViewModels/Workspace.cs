@@ -42,6 +42,21 @@ public static class Labels
         Rounding.Down => "繰り下げ", Rounding.Up => "繰り上げ", _ => "四捨五入"
     };
 
+    public static string Caption(this HmacFormat format) => format switch
+    {
+        HmacFormat.HexLower => "16進数（小文字）",
+        HmacFormat.HexUpper => "16進数（大文字）",
+        HmacFormat.Digits => "数字のみ（0–9）",
+        HmacFormat.Letters => "英字のみ（A–Z、a–z）",
+        HmacFormat.UpperLetters => "英大文字のみ（A–Z）",
+        HmacFormat.UpperAlphanumeric => "英大文字と数字",
+        HmacFormat.Base64 => "Base64",
+        HmacFormat.Base64Url => "Base64URL",
+        _ => "未対応"
+    };
+
+    public static string Describe(this HmacOutput output) => $"{output.Format.Caption()}・{output.Length} 桁";
+
     public static string Caption(this PersonalCategory category) => category switch
     {
         PersonalCategory.Direct => "直接識別子", PersonalCategory.Indirect => "間接識別子",
@@ -81,7 +96,7 @@ public static class Labels
             Method.RoundDate => p.DateUnit!.Value.Caption(),
             Method.TrimAddress => p.AddressLevel!.Value.Caption(),
             Method.RoundNumber => $"上 {p.Digits} 桁・{p.Rounding!.Value.Caption()}",
-            Method.HmacSha256 => "起動中の共通鍵（鍵は保存されません）",
+            Method.HmacSha256 => (p.Hmac ?? HmacOutput.Default).Describe(),
             _ => "—"
         };
     }
@@ -126,6 +141,8 @@ public sealed class FieldView(int index, Assignment setting, string? example, Se
         PropertyChanged?.Invoke(this, new(nameof(After)));
     }
     public string MethodName => setting.Rule.Method.Caption();
+    public string MethodHint => (setting.Rule.Method == Method.HmacSha256 ? Parameter + "\n" : "") +
+        "クリックまたは Alt+↓ で選択";
     public string Parameter => setting.Rule.Describe();
     public string Reason => Labels.Cell(setting.Rule.Reason);
     public bool Pending { get; } = setting.Error != null;

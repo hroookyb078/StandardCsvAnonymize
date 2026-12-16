@@ -4,7 +4,7 @@
     <DockPanel KeyboardNavigation.TabNavigation="Local" KeyDown="ParameterKey">
         <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,0" KeyboardNavigation.TabIndex="10" KeyboardNavigation.TabNavigation="Local">
             <DockPanel KeyboardNavigation.TabIndex="5" KeyboardNavigation.TabNavigation="Local" x:Name="Draft" Visibility="Collapsed" Margin="0,0,0,5">
-                <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="取消" Click="Revert" MinHeight="26"/>
+                <Button x:Name="RevertButton" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="取消" Click="Revert" MinHeight="26"/>
                 <TextBlock x:Name="Error" Foreground="{StaticResource Alert}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </DockPanel>
             <Grid>
@@ -20,8 +20,10 @@
             <StackPanel Margin="0,0,10,0">
                 <TextBlock x:Name="Title" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis" Text="列を選択"/>
                 <TextBlock x:Name="OriginText" Style="{StaticResource Note}" Margin="0,4,0,0"/>
-                <TextBlock Text="処理方法" Style="{StaticResource FieldLabel}"/>
-                <ComboBox x:Name="Methods" SelectedValuePath="Value" SelectionChanged="MethodChanged" AutomationProperties.Name="処理方法"/>
+                <DockPanel Margin="0,7,0,0">
+                    <TextBlock Text="処理方法" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="Methods" SelectedValuePath="Value" SelectionChanged="MethodChanged" AutomationProperties.Name="処理方法"/>
+                </DockPanel>
                 <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,7,0,0"/>
                 <StackPanel x:Name="CharacterBox">
                     <TextBlock Text="置換文字" Style="{StaticResource FieldLabel}"/>
@@ -69,12 +71,48 @@
                     <ComboBox x:Name="RoundMode" SelectedValuePath="Value" SelectionChanged="Edited" AutomationProperties.Name="丸め方"/>
                 </StackPanel>
                 <StackPanel x:Name="KeyBox">
-                    <TextBlock Text="共通の秘密鍵（256ビット・16進64桁）" Style="{StaticResource FieldLabel}"/>
-                    <TextBox x:Name="Secret" TextChanged="Edited" TextWrapping="Wrap" IsUndoEnabled="False" MaxLength="128"
-                             MaxHeight="95" VerticalScrollBarVisibility="Auto" InputMethod.IsInputMethodEnabled="False"
-                             AutomationProperties.Name="起動中の共通の秘密鍵"/>
-                    <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Alert}" Margin="0,5,0,0"
-                               Text="コピーは非推奨です。クリップボード履歴や画面共有にご注意ください。復元は鍵を貼り付けて反映します。"/>
+                    <DockPanel Margin="0,7,0,0">
+                        <TextBlock Text="出力形式" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="HmacEncoding" SelectedValuePath="Value" SelectionChanged="HmacFormatChanged"
+                                  AutomationProperties.Name="HMAC の出力形式"/>
+                    </DockPanel>
+                    <Grid Margin="0,7,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="出力桁数" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                        <TextBox x:Name="HmacLength" Grid.Column="1" TextChanged="Edited" MaxLength="6"
+                                 InputMethod.IsInputMethodEnabled="False" AutomationProperties.Name="HMAC の出力桁数"/>
+                        <Button x:Name="MaxHmacLength" Grid.Column="2" Click="UseMaxHmacLength" Margin="6,0,0,0"
+                                Padding="7,3" FontSize="12" MinWidth="0" ToolTip="選択した形式の最大桁数に戻します"/>
+                    </Grid>
+                    <Border Background="{StaticResource Mint}" CornerRadius="5" Padding="8,5" Margin="0,6,0,0">
+                        <StackPanel>
+                            <TextBlock Text="変換後の例" Style="{StaticResource Note}"/>
+                            <TextBlock x:Name="HmacPreview" Text="{Binding Text, ElementName=After}" TextWrapping="Wrap"
+                                       Foreground="{StaticResource Accent}" FontFamily="Consolas, Yu Gothic UI"
+                                       FontWeight="SemiBold" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="HmacCaution" Style="{StaticResource Note}" Foreground="{StaticResource Alert}"
+                               Margin="0,5,0,0" Text="桁数が短いと、異なる値が重複することがあります。"/>
+                    <TextBlock x:Name="HmacHint" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+                    <TextBlock Style="{StaticResource Note}" Text="CSV 間の照合には同じ鍵・形式・桁数を使います。鍵は終了時に破棄します。" Margin="0,4,0,0"/>
+                    <Expander x:Name="KeyDetails" Header="共通の秘密鍵を表示・復元" Margin="0,8,0,0"
+                              FontSize="13" Foreground="{StaticResource Accent}">
+                        <!-- Hide the key immediately, even while the theme animates the panel closed. -->
+                        <StackPanel Margin="1,4,1,0"
+                                    Visibility="{Binding IsExpanded, ElementName=KeyDetails, Converter={StaticResource BoolVisibility}}">
+                            <TextBlock Text="起動時に自動生成（256ビット・16進64桁）" Style="{StaticResource Note}"/>
+                            <TextBox x:Name="Secret" TextChanged="Edited" TextWrapping="Wrap" IsUndoEnabled="False"
+                                     MaxLength="128" MaxHeight="95" VerticalScrollBarVisibility="Auto"
+                                     InputMethod.IsInputMethodEnabled="False" AutomationProperties.Name="起動中の共通の秘密鍵"/>
+                            <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Alert}" Margin="0,5,0,0"
+                                       Text="コピーは非推奨です。クリップボード履歴や画面共有にご注意ください。復元は鍵を貼り付けて反映します。"/>
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
                 <DockPanel Margin="0,8,0,3">
                     <Button x:Name="EraseReason" DockPanel.Dock="Right" Content="消去" Style="{StaticResource Quiet}"
@@ -92,8 +130,10 @@
                     <StackPanel>
                         <TextBlock x:Name="BeforeLabel" Text="変換前" Style="{StaticResource Note}"/>
                         <TextBlock x:Name="Before" Margin="0,3,0,10" TextWrapping="Wrap"/>
-                        <TextBlock Text="変換後の例" Style="{StaticResource Note}"/>
-                        <TextBlock x:Name="After" Foreground="{StaticResource Accent}" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="StandardPreview">
+                            <TextBlock Text="変換後の例" Style="{StaticResource Note}"/>
+                            <TextBlock x:Name="After" Foreground="{StaticResource Accent}" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

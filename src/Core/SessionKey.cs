@@ -25,13 +25,24 @@ public sealed class SessionKey : IDisposable
         Convert.FromHexString(text, _bytes, out _, out _);
     }
 
-    public string Hash(string value)
+    public string Hash(string value) => Hash(value, HmacOutput.Default);
+
+    internal string Hash(string value, HmacOutput output)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (value.Length == 0) return "";
+        Span<byte> digest = stackalloc byte[HMACSHA256.HashSizeInBytes];
         byte[] message = Encoding.UTF8.GetBytes(value);
-        try { return Convert.ToHexStringLower(HMACSHA256.HashData(_bytes, message)); }
-        finally { CryptographicOperations.ZeroMemory(message); }
+        try
+        {
+            HMACSHA256.HashData(_bytes, message, digest);
+            return output.Encode(digest);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(digest);
+            CryptographicOperations.ZeroMemory(message);
+        }
     }
 
     public void Dispose()

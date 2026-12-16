@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,6 +13,7 @@ public partial class RuleEditor : UserControl
     private Rule _rule = Rule.Unset;
     private bool _methodEdited;
     private bool _mixedReasons;
+    private int _hmacMaximum;
     internal bool ReasonEdited { get; private set; }
     private bool ReasonOnly => ReasonEdited && !_methodEdited;
     internal SessionKey Session { get; set; } = null!;
@@ -35,6 +37,7 @@ public partial class RuleEditor : UserControl
         DatePrecision.ItemsSource = Enum.GetValues<DateUnit>().Select(x => new Choice<DateUnit>(x, x.Caption()));
         AddressPrecision.ItemsSource = Enum.GetValues<AddressLevel>().Select(x => new Choice<AddressLevel>(x, x.Caption()));
         RoundMode.ItemsSource = Enum.GetValues<Rounding>().Select(x => new Choice<Rounding>(x, x.Caption()));
+        HmacEncoding.ItemsSource = Enum.GetValues<HmacFormat>().Select(x => new Choice<HmacFormat>(x, x.Caption()));
         Methods.ItemsSource = Enum.GetValues<Method>().Select(m => new Choice<Method>(m, m.Caption()));
         SelectFields([]);
     }
@@ -90,12 +93,18 @@ public partial class RuleEditor : UserControl
         AddressBox.Visibility = Show(method == Method.TrimAddress);
         NumberBox.Visibility = Show(method == Method.RoundNumber);
         KeyBox.Visibility = Show(method == Method.HmacSha256);
+        Hint.Visibility = StandardPreview.Visibility = Show(method != Method.HmacSha256);
         Pattern.Text = p.Pattern ?? "";
         Replacement.Text = p.Replacement ?? "";
         DatePrecision.SelectedValue = p.DateUnit ?? DateUnit.Month;
         AddressPrecision.SelectedValue = p.AddressLevel ?? AddressLevel.Prefecture;
         RoundMode.SelectedValue = p.Rounding ?? Rounding.Down;
         Digits.Text = (p.Digits ?? 1).ToString();
+        var output = p.Hmac ?? HmacOutput.Default;
+        HmacEncoding.SelectedValue = output.Format;
+        _hmacMaximum = HmacOutput.Maximum(output.Format);
+        HmacLength.Text = output.Length.ToString(CultureInfo.InvariantCulture);
+        KeyDetails.IsExpanded = false;
         Secret.Text = method == Method.HmacSha256 ? Session.Reveal() : "";
         ValueLabel.Text = method == Method.FixedDate ? "日付（yyyy/MM/dd）" : "固定値";
         Character.Text = p.Character ?? (method == Method.ReplaceDigits ? "0" : "＊");
@@ -116,7 +125,6 @@ public partial class RuleEditor : UserControl
             Method.RoundDate => "西暦の年月日を年初・月初・当日にそろえ、時刻を除きます。判別できないときは出力を中止します。",
             Method.TrimAddress => "先頭の郵便番号と指定範囲より後の部分を削除します。判別できないときは出力を中止します。",
             Method.RoundNumber => "数値ごとに上位の有効桁を残します。例：58歳 → 50歳（上1桁・繰り下げ）。単位や文字は残ります。",
-            Method.HmacSha256 => "全ファイルと全列で同じ鍵を使用します。鍵は自動生成し、アプリ終了時に破棄します。空欄は空欄のままです。",
             _ => "保持する列も明示的に設定してください。"
         };
     }
@@ -140,11 +148,53 @@ public partial class RuleEditor : UserControl
             Method.RoundNumber => Digits,
             Method.RoundDate => DatePrecision,
             Method.TrimAddress => AddressPrecision,
-            Method.HmacSha256 => Commit,
+            Method.HmacSha256 => HmacEncoding,
             _ => Character
         };
         input.Focus();
         if (input is TextBox text) text.SelectAll();
+    }
+
+    private int OutputLength => int.TryParse(HmacLength.Text, NumberStyles.None,
+        CultureInfo.InvariantCulture, out int length) ? length : 0;
+
+    private void HmacFormatChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (HmacEncoding.SelectedValue is not HmacFormat format)
+        {
+            Edited(sender, e);
+            return;
+        }
+        bool wasFullLength = OutputLength == _hmacMaximum;
+        _hmacMaximum = HmacOutput.Maximum(format);
+        // Retain a custom length. If it exceeds the new range, ask the user to resolve it.
+        _loading = true;
+        if (wasFullLength) HmacLength.Text = _hmacMaximum.ToString(CultureInfo.InvariantCulture);
+        _loading = false;
+        Edited(sender, e);
+    }
+
+    private void UseMaxHmacLength(object sender, RoutedEventArgs e) =>
+        HmacLength.Text = _hmacMaximum.ToString(CultureInfo.InvariantCulture);
+
+    private Parameters HmacParameters()
+    {
+        var output = new HmacOutput(HmacEncoding.SelectedValue as HmacFormat? ?? (HmacFormat)(-1), OutputLength);
+        MaxHmacLength.Content = $"最大 {_hmacMaximum} 桁";
+        HmacHint.Text = output.Format switch
+        {
+            HmacFormat.Digits => "先頭の 0 や桁数を保つには、文字列として取り込んでください。",
+            HmacFormat.Letters => "数字・記号は含みません。照合時は英字の大文字と小文字を区別してください。",
+            HmacFormat.Base64 or HmacFormat.Base64Url when output.Length < _hmacMaximum =>
+                "短縮時は先頭部分のみを使います。完全な Base64 文字列が必要な場合は最大桁数にしてください。",
+            HmacFormat.Base64 => "末尾の = を含みます。先頭が + の場合は表計算ソフトでの扱いにご注意ください。",
+            HmacFormat.Base64Url => "記号は - と _ を使い、末尾の = を省きます。",
+            _ => $"1～{_hmacMaximum} 桁。短縮時は先頭から指定した桁数を使います。"
+        };
+        HmacCaution.Visibility = Show(output.Length > 0 && output.Length < _hmacMaximum);
+        // Preserve the old empty JSON parameters and equality for an unchanged default.
+        return new(Hmac: output == HmacOutput.Default ? null : output);
     }
 
     private void ParameterKey(object sender, KeyEventArgs e)
@@ -189,6 +239,7 @@ public partial class RuleEditor : UserControl
             Method.TrimAddress => new(AddressLevel: AddressPrecision.SelectedValue as AddressLevel?),
             Method.RoundNumber => new(Digits: int.TryParse(Digits.Text, out int n) ? n : null,
                 Rounding: RoundMode.SelectedValue as Rounding?),
+            Method.HmacSha256 => HmacParameters(),
             _ => new Parameters()
         }, string.IsNullOrWhiteSpace(Reason.Text) ? null : Reason.Text);
         string? error = ReasonOnly && Rule.ValidReason(_rule.Reason) ? null : _rule.Error;

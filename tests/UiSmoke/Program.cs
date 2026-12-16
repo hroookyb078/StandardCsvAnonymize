@@ -543,5 +543,6 @@ internal static partial class Program
         try { vm.Key.Reveal(); throw new InvalidOperationException("Expected disposed key"); }
         catch (ObjectDisposedException) { }
         await VerifyRecoveryAndReasons(root, Render);
+        await VerifyHmacOutput(root, Render);
     }
 }

@@ -336,7 +336,7 @@
                                             <DataGridTemplateColumn x:Name="MethodColumn" Header="処理方法" Width="126" MinWidth="114">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
-                                                        <DockPanel Margin="6,0" VerticalAlignment="Center" ToolTip="クリックまたは Alt+↓ で選択">
+                                                        <DockPanel Margin="6,0" VerticalAlignment="Center" ToolTip="{Binding MethodHint}">
                                                             <TextBlock DockPanel.Dock="Right" Text="⌄" Foreground="{StaticResource Accent}"/>
                                                             <TextBlock Text="{Binding MethodName}" FontSize="13" TextTrimming="CharacterEllipsis"/>
                                                         </DockPanel>
