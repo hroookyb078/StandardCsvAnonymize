@@ -4,19 +4,17 @@ Windows デスクトップで、ヘッダー付き CSV を列ごとに加工す�
 
 ## ダウンロードと起動
 
-このページは v0.5.0 の操作を説明しています。下記の配布版をお使いの方は [v0.4.0 の操作ガイド](https://github.com/hroookyb078/StandardCsvAnonymize/blob/v0.4.0/README.md) をご覧ください。
-
-[最新リリース](https://github.com/hroookyb078/StandardCsvAnonymize/releases/latest)から Windows 11 の「システム → バージョン情報」にある「システムの種類」に合った ZIP と `SHA256SUMS.txt` をダウンロードしてください。
+Windows 11 の「設定 → システム → バージョン情報」で「システムの種類」を確認し、[v0.5.0 のリリース](https://github.com/hroookyb078/StandardCsvAnonymize/releases/tag/v0.5.0)から対応する ZIP と `SHA256SUMS.txt` をダウンロードしてください。
 
 | PC | ダウンロード |
 |---|---|
-| x64（Intel・AMD など） | [StandardCsvAnonymize-v0.4.0-win-x64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.4.0/StandardCsvAnonymize-v0.4.0-win-x64.zip) |
-| ARM64（Snapdragon など） | [StandardCsvAnonymize-v0.4.0-win-arm64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.4.0/StandardCsvAnonymize-v0.4.0-win-arm64.zip) |
+| x64（Intel・AMD など） | [StandardCsvAnonymize-v0.5.0-win-x64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.5.0/StandardCsvAnonymize-v0.5.0-win-x64.zip) |
+| ARM64（Snapdragon など） | [StandardCsvAnonymize-v0.5.0-win-arm64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.5.0/StandardCsvAnonymize-v0.5.0-win-arm64.zip) |
 
-1. ZIP の保存先で次のコマンドを実行し、対応する行を同じ版の [SHA256SUMS.txt](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.4.0/SHA256SUMS.txt) と照合します。
+1. ZIP の保存先で次のコマンドを実行し、対応する行を同じ版の [SHA256SUMS.txt](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.5.0/SHA256SUMS.txt) と照合します。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -Path .\StandardCsvAnonymize-v0.4.0-win-*.zip | Format-List Path, Hash
+   Get-FileHash -Algorithm SHA256 -Path .\StandardCsvAnonymize-v0.5.0-win-*.zip | Format-List Path, Hash
    ```
 
 2. ZIP を新しいフォルダーにすべて展開し、**StandardCsvAnonymize.exe** を起動します。通常は .NET の追加インストールや管理者権限は不要です。初回起動時にネイティブライブラリが一時領域に展開されます。
