@@ -20,14 +20,20 @@ public sealed record Parameters(
     bool? ReplaceEmpty = null, string? Pattern = null, string? Replacement = null,
     DateUnit? DateUnit = null, AddressLevel? AddressLevel = null, int? Digits = null, Rounding? Rounding = null);
 
-public sealed record Rule(Method Method, Parameters Parameters)
+public sealed record Rule(Method Method, Parameters Parameters, string? Reason = null)
 {
     public static Rule Unset { get; } = new(Method.Unset, new());
+    public const int MaxReasonLength = 1024;
+
+    public static bool ValidReason(string? text) => text == null ||
+        (text.Length <= MaxReasonLength && !text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')));
 
     public string? Error
     {
         get
         {
+            if (!ValidReason(Reason))
+                return "設定の理由・考え方は制御文字を含めず、1,024文字以内で入力してください。";
             var p = Parameters;
             if (p is null) return "パラメーターがありません。";
             switch (Method)

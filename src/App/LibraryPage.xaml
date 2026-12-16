@@ -46,9 +46,10 @@
                     <DataGrid x:Name="Columns" Style="{StaticResource Table}" SelectionMode="Single" AutomationProperties.Name="保存済みの列設定">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="No." Binding="{Binding Number}" Width="55" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="ヘッダー" Binding="{Binding Header}" Width="*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="ヘッダー" Binding="{Binding Header}" Width="*" MinWidth="92" ElementStyle="{StaticResource CellText}"/>
                             <DataGridTextColumn Header="処理方法" Binding="{Binding MethodName}" Width="130" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="パラメーター" Binding="{Binding Parameter}" Width="1.3*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="パラメーター" Binding="{Binding Parameter}" Width="1.15*" MinWidth="102" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="設定の理由・考え方" Binding="{Binding Reason}" Width="1.4*" MinWidth="134" ElementStyle="{StaticResource CellText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

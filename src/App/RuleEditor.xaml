@@ -12,7 +12,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition/>
                 </Grid.ColumnDefinitions>
-                <Button x:Name="ClearButton" KeyboardNavigation.TabIndex="3" Content="解除" Click="Clear" ToolTip="選択した列を未設定に戻す"/>
+                <Button x:Name="ClearButton" KeyboardNavigation.TabIndex="3" Content="解除" Click="Clear" ToolTip="選択した列の処理方法と理由を解除します"/>
                 <Button Grid.Column="1" x:Name="Commit" KeyboardNavigation.TabIndex="2" Style="{StaticResource Primary}" Content="選択列に反映" Margin="8,0,0,0" Click="Apply"/>
             </Grid>
         </StackPanel>
@@ -76,6 +76,18 @@
                     <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Alert}" Margin="0,5,0,0"
                                Text="コピーは非推奨です。クリップボード履歴や画面共有にご注意ください。復元は鍵を貼り付けて反映します。"/>
                 </StackPanel>
+                <DockPanel Margin="0,8,0,3">
+                    <Button x:Name="EraseReason" DockPanel.Dock="Right" Content="消去" Style="{StaticResource Quiet}"
+                            Padding="5,1" MinHeight="23" FontSize="12" Click="ClearReason" IsTabStop="False"
+                            ToolTip="選択列の理由だけを消去します。反映すると確定します。"/>
+                    <TextBlock Style="{StaticResource FieldLabel}" Margin="0" Text="設定の理由・考え方"/>
+                </DockPanel>
+                <TextBlock x:Name="MixedReasons" Style="{StaticResource Note}" Foreground="{StaticResource Accent}"
+                           Text="列ごとに理由が異なります。編集しなければ各列の理由を残します。" Margin="0,0,0,4"/>
+                <TextBox x:Name="Reason" TextChanged="Edited" AutomationProperties.Name="設定の理由・考え方"
+                         AcceptsReturn="True" TextWrapping="Wrap" MinLines="2" MaxLines="5" VerticalScrollBarVisibility="Auto"
+                         IsUndoEnabled="False" ToolTip="任意、1,024文字以内。Enter で改行できます。CSV には出力しません。"/>
+                <TextBlock Text="任意・平文保存。個人情報や秘密鍵は入力しないでください。" Style="{StaticResource Note}" Margin="0,3,0,0"/>
                 <Border Background="{StaticResource Canvas}" CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
                     <StackPanel>
                         <TextBlock x:Name="BeforeLabel" Text="変換前" Style="{StaticResource Note}"/>

@@ -89,7 +89,7 @@ public partial class MainWindow
             {
                 menu.IsOpen = false;
                 if (method == Method.Unset) Commit(Rule.Unset);
-                else if (method is Method.Blank or Method.Keep) Commit(new(method, new()));
+                else if (method is Method.Blank or Method.Keep) Editor.ApplySimple(method);
                 else Editor.StartEditing(method);
             };
             menu.Items.Add(item);

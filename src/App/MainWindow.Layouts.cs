@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using StandardCsvAnonymize.Core;
@@ -26,7 +27,7 @@ public partial class MainWindow
     private async Task LoadLibrary(Guid? select = null)
     {
         var store = Store;
-        _library = await Task.Run(() => store.Read());
+        _library = await _storage.ReadAsync(_settings.LayoutFolder, store.Read);
         RenderLibrary(select ?? _work.Active?.Id);
     }
 
@@ -57,22 +58,27 @@ public partial class MainWindow
         Status.Text = "適用を解除しました。全列が未設定です。保存済みレイアウトは変更していません。";
     }
 
-    private void Apply(Layout layout)
+    private async void Apply(Layout layout)
     {
         if (_work.Data == null || !CanDiscard()) return;
-        _work.Apply(layout);
-        WorkTab.IsChecked = true;
-        Layouts.SelectedValue = layout.Id;
-        ResetFields();
-        Status.Text = _work.Active != null ? "一致する列設定を復元しました。変換後の値を確認してください。" :
-            $"承認待ち {_work.Candidates} 列（保持 {_work.Kept} 列）　新規 {_work.Fields.Count(f => f.Setting.Origin == Origin.New)} 列" +
-            $"　重複・競合 {_work.Fields.Count(f => f.Setting.Origin == Origin.Conflict)} 列。候補を確認して承認してください。";
+        await Execute("レイアウトを確認中", async (_, _) =>
+        {
+            var store = Store;
+            await _storage.ReadAsync(_settings.LayoutFolder, () => store.CheckCurrent(layout));
+            _work.Apply(layout);
+            WorkTab.IsChecked = true;
+            Layouts.SelectedValue = layout.Id;
+            ResetFields();
+            Status.Text = _work.Active != null ? "一致する列設定を復元しました。変換後の値を確認してください。" :
+                $"承認待ち {_work.Candidates} 列（保持 {_work.Kept} 列）　新規 {_work.Fields.Count(f => f.Setting.Origin == Origin.New)} 列" +
+                $"　重複・競合 {_work.Fields.Count(f => f.Setting.Origin == Origin.Conflict)} 列。候補を確認して承認してください。";
+        }, loading: true);
     }
 
     private void NewLayout(object sender, RoutedEventArgs e)
     {
         if (!SaveNew.IsEnabled) return;
-        if (_dialogs.AskName("レイアウトを新規保存", "", "レイアウト名\nヘッダーと固定値は設定ファイルに保存されます。") is { } name)
+        if (_dialogs.AskName("レイアウトを新規保存", "", "レイアウト名\nヘッダー・固定値・設定の理由は平文で保存されます。\n個人情報や秘密鍵は記載しないでください。") is { } name)
             SaveLayout(name, null);
     }
 
@@ -88,7 +94,7 @@ public partial class MainWindow
         {
             var layout = Mapping.Create(name, _work.Data!.Headers, _work.Plan(), previous?.Id);
             var store = Store;
-            await Task.Run(() => store.Save(layout, previous));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(layout, previous));
             _work.Attach(layout);
             Status.Text = _work.Ready ? "レイアウトを保存しました。" :
                 $"レイアウトを途中保存しました。残り {_work.Pending} 列を確定すると出力できます。";
@@ -105,7 +111,7 @@ public partial class MainWindow
         {
             var layout = original with { Name = name, Id = rename ? original.Id : Guid.NewGuid(), SavedAt = DateTimeOffset.UtcNow };
             var store = Store;
-            await Task.Run(() => store.Save(layout, rename ? original : null));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(layout, rename ? original : null));
             if (rename && _work.Active?.Id == original.Id) _work.Renamed(layout);
             Status.Text = rename ? "名前を変更しました。" : "レイアウトを複製しました。";
             await LoadLibrary(layout.Id);
@@ -118,7 +124,7 @@ public partial class MainWindow
         await Execute("削除中", async (_, _) =>
         {
             var store = Store;
-            await Task.Run(() => store.Delete(layout));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Delete(layout));
             if (_work.Active?.Id == layout.Id) _work.Attach(null);
             Status.Text = "レイアウトを削除しました。";
             await LoadLibrary();
@@ -135,11 +141,12 @@ public partial class MainWindow
         if (_dialogs.Choose(dialog) is not { } path) return;
         await Execute("設定を書き出し中", async (_, _) =>
         {
-            var destination = new Destination(path);
+            var destination = await _storage.ReadAsync(path, () => new Destination(path));
             if (destination.Exists && !Confirm("既存の JSON ファイルを上書きしますか？")) return;
             var store = Store;
-            await Task.Run(() => store.Export(layout, destination, destination.Exists));
-            Status.Text = "設定をエクスポートしました。共有前にヘッダー名・固定値を確認してください。";
+            await _storage.ReadAsync(_settings.LayoutFolder, () => store.CheckCurrent(layout));
+            await _storage.WriteAsync(path, () => store.Export(layout, destination, destination.Exists));
+            Status.Text = "設定をエクスポートしました。共有前にヘッダー名・固定値・設定の理由を確認してください。";
         });
     }
 
@@ -149,13 +156,13 @@ public partial class MainWindow
         if (_dialogs.Choose(dialog) is not { } path) return;
         await Execute("設定を検証中", async (_, _) =>
         {
-            var input = await Task.Run(() => LayoutStore.Import(path));
+            var input = await _storage.ReadAsync(path, () => LayoutStore.Import(path));
             var name = _dialogs.AskName("新しいレイアウトとしてインポート", input.Name,
                 $"{input.Columns.Length} 列中「保持」が {input.Columns.Count(c => c.Method == Method.Keep)} 列あります。\n信頼できる設定だけを読み込んでください。\n\nレイアウト名");
             if (name == null) return;
             var layout = input with { Name = name, Id = Guid.NewGuid(), SavedAt = DateTimeOffset.UtcNow };
             var store = Store;
-            await Task.Run(() => store.Save(layout));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(layout));
             Status.Text = "設定をインポートしました。処理方法とパラメーターを確認してください。";
             await LoadLibrary(layout.Id);
         }, loading: true);
@@ -169,12 +176,23 @@ public partial class MainWindow
             !Confirm("候補の絞り込みを更新すると、反映前の列設定が破棄されます。続けますか？")) return;
         await Execute("設定を保存中", async (_, _) =>
         {
-            var library = await Task.Run(() =>
+            value.Validate();
+            if (_temporaryDefaults && !Confirm("既定フォルダーに切り替えた後の設定です。\n" +
+                "表示中の保存先にアプリ設定を保存します。既存の設定がある場合は上書きしますか？")) return;
+            Library library;
+            try
             {
-                var items = new LayoutStore(value.LayoutFolder).Read();
-                _profile.Save(value);
-                return items;
-            });
+                library = await _storage.ReadAsync(value.LayoutFolder, new LayoutStore(value.LayoutFolder).Read);
+                await _storage.WriteAsync(value.LayoutFolder, () => Directory.CreateDirectory(value.LayoutFolder));
+            }
+            catch (StorageException ex)
+            {
+                Warn(await UseDefaultLibrary(ex));
+                return;
+            }
+            await _storage.WriteAsync(_profile.Folder, () => _profile.Save(value, createLayoutFolder: false));
+            _temporaryDefaults = false;
+            OptionsPanel.ShowProfile(_profile, false);
             bool changedFolder = value.LayoutFolder != _settings.LayoutFolder;
             if (changedFolder) _work.LibraryFolderChanged();
             _settings = value;

@@ -15,7 +15,10 @@ internal static class WriteGuard
             return new FileStream(Path.Combine(folder, file), FileMode.CreateNew,
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
-        catch (IOException) { throw new UserError($"{label}をロックできません。保存先を確認し、少し待ってから再試行してください。"); }
+        catch (IOException e) when (!StorageAccess.IsNetworkError(e))
+        {
+            throw new UserError($"{label}をロックできません。保存先を確認し、少し待ってから再試行してください。");
+        }
     }
 }
 

@@ -30,22 +30,22 @@ public partial class FolderExplorer : UserControl
         }
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public async Task Read(string root, CancellationToken token)
+        public async Task Read(StorageAccess storage, string root, CancellationToken token)
         {
             if (_loaded || Loading || Item is not { IsFolder: true }) return;
             Loading = true;
             try
             {
-                var children = await Task.Run(() =>
+                var children = await storage.ReadAsync(Item.FullPath, cancellation =>
                 {
                     FolderCatalog.CheckEntry(root, Item.FullPath);
-                    return FolderCatalog.List(Item.FullPath, token).Select(x => new Node(x)).ToArray();
+                    return FolderCatalog.List(Item.FullPath, cancellation).Select(x => new Node(x)).ToArray();
                 }, token);
                 token.ThrowIfCancellationRequested();
                 Children = children.Length == 0 ? [new(null, "空のフォルダです")] : children;
                 _loaded = true;
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException)
+            catch (Exception ex) when (ex is StorageException or UnauthorizedAccessException or IOException or ArgumentException)
             {
                 Children = [new(null, "読み込めません。再展開で再試行")];
                 throw;
@@ -61,6 +61,8 @@ public partial class FolderExplorer : UserControl
     internal event Action<string>? FolderRequested;
     internal event Action<string>? FileRequested;
     internal event Action<string>? Report;
+    internal event Action<string>? Failed;
+    internal StorageAccess Storage { private get; set; } = null!;
     internal IDialogs Dialogs { private get; set; } = null!;
     private CancellationTokenSource? _lifetime;
     internal Node? Root { get; private set; }
@@ -75,7 +77,12 @@ public partial class FolderExplorer : UserControl
     {
         var directory = new DirectoryInfo(path);
         var root = new Node(new(directory.Name, directory.FullName, true)) { Expanded = true };
-        await root.Read(directory.FullName, token);
+        try { await root.Read(Storage, directory.FullName, token); }
+        catch (StorageException)
+        {
+            if (string.Equals(Root?.Item?.FullPath, directory.FullName, StringComparison.OrdinalIgnoreCase)) Clear();
+            throw;
+        }
         Clear();
         _lifetime = new();
         Root = root;
@@ -105,8 +112,12 @@ public partial class FolderExplorer : UserControl
         if (sender != e.OriginalSource || _lifetime == null || Root?.Item == null ||
             sender is not TreeViewItem { DataContext: Node node }) return;
         var token = _lifetime.Token;
-        try { await node.Read(Root.Item.FullPath, token); }
+        try { await node.Read(Storage, Root.Item.FullPath, token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (StorageException ex)
+        {
+            if (!token.IsCancellationRequested) Failed?.Invoke(ex.Message + "\nフォルダーを展開し直すか、別の場所を選択してください。");
+        }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException)
         {
             if (!token.IsCancellationRequested) Report?.Invoke("フォルダを読み込めません。場所とアクセス権を確認してください。");
@@ -151,16 +162,26 @@ public partial class FolderExplorer : UserControl
         else Report?.Invoke("CSV ファイルを選択してください。その他のファイルは右クリックで場所を確認できます。");
     }
 
-    private void ShowSelected(object sender, RoutedEventArgs e)
+    private async void ShowSelected(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { DataContext: Node { Item: { } item } }) return;
-        if (Root?.Item == null) return;
+        if (Root?.Item is not { } root || _lifetime == null) return;
+        var token = _lifetime.Token;
         try
         {
-            FolderCatalog.CheckEntry(Root.Item.FullPath, item.FullPath);
-            Dialogs.ShowInExplorer(item);
+            await Storage.ReadAsync(item.FullPath, cancellation =>
+            {
+                FolderCatalog.CheckEntry(root.FullPath, item.FullPath);
+                cancellation.ThrowIfCancellationRequested();
+                Dialogs.ShowInExplorer(item);
+                return true;
+            }, token);
         }
-        catch (Exception) { Report?.Invoke("エクスプローラーで表示できません。フォルダを再読み込みしてください。"); }
+        catch (StorageException ex) { if (!token.IsCancellationRequested) Failed?.Invoke(ex.Message); }
+        catch (Exception)
+        {
+            if (!token.IsCancellationRequested) Report?.Invoke("エクスプローラーで表示できません。フォルダを再読み込みしてください。");
+        }
     }
 
     private void CopySelected(object sender, RoutedEventArgs e)

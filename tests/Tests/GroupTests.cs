@@ -8,7 +8,7 @@ public sealed class GroupTests : FileTests
 {
     private static Assignment Setting(string header, Method method = Method.Blank, Origin origin = Origin.Manual) =>
         new(header, new(method, new()), origin);
-    private static int? NoConflict(GroupConflict _) => throw new InvalidOperationException("Unexpected conflict");
+    private static RuleChoice? NoConflict(GroupConflict _) => throw new InvalidOperationException("Unexpected conflict");
 
     private static MaskingGroup Example() => MaskingGroup.Create("共通設定").Merge(
         [Setting("氏名"), Setting("ID", Method.Keep), Setting("社員番号", Method.HmacSha256)], NoConflict)!;

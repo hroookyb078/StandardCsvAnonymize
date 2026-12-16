@@ -84,6 +84,7 @@ internal static partial class Program
         void InvokeMenu(int index) => ((MenuItem)menu.Items[index]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         InvokeMenu(1);
         InvokeMenu(2);
+        while (dialogs.InExplorer == null) await Task.Delay(10, timeout.Token);
         Check(dialogs.Copied == a && dialogs.InExplorer?.FullPath == a && !vm.Loaded, "Show in Explorer and copy without opening");
         InvokeMenu(0);
         await render("folder-fields");

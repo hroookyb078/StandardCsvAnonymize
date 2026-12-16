@@ -45,7 +45,7 @@ public partial class MainWindow
         Update.ToolTip = _work.Active == null ? "一致する設定を適用してから更新できます。" :
             $"「{_work.Active.Name}」の設定を上書き";
         Unapply.IsEnabled = _work.Active != null || _work.Fields.Any(f => f.Setting.Origin != Origin.Manual ||
-            f.Setting.Rule.Method != Method.Unset);
+            f.Setting.Rule != Rule.Unset);
         Approve.Visibility = Show(_work.Candidates > 0);
         ApplyLayout.IsEnabled = Layouts.SelectedItem != null;
         LayoutHint.Visibility = Show(Layouts.SelectedItem == null);
@@ -119,6 +119,16 @@ public partial class MainWindow
         RefreshActions();
     }
 
+    private void UpdateReasons(string? reason)
+    {
+        var fields = Selection();
+        if (fields.Length == 0) return;
+        _work.UpdateReasons(fields, reason);
+        BuildTable(fields[0].Number);
+        FocusMethod();
+        Status.Text = $"{fields.Length} 列の理由を更新しました。処理方法と承認状態は変更していません。";
+    }
+
     private void Commit(Rule rule)
     {
         var fields = Selection();
@@ -131,7 +141,7 @@ public partial class MainWindow
         }
         if (rule.Method == Method.Keep && (fields.Length > 1 || fields[0].Candidate) &&
             !Confirm($"選択した {fields.Length:N0} 列は元の値がそのまま出力されます。保持しますか？")) return;
-        _work.Assign(fields, rule);
+        _work.Assign(fields, rule, preserveReasons: rule.Method != Method.Unset && !Editor.ReasonEdited);
         BuildTable(fields[0].Number);
         FocusMethod();
         Status.Text = rule.Method == Method.Unset ? $"{fields.Length} 列の設定を解除しました。" :

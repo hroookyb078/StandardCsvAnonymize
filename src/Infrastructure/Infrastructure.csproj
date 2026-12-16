@@ -4,5 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
+    <InternalsVisibleTo Include="Tests" />
+    <InternalsVisibleTo Include="UiSmoke" />
   </ItemGroup>
 </Project>

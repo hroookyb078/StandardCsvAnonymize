@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using StandardCsvAnonymize.Core;
 using StandardCsvAnonymize.Infrastructure;
-using Microsoft.Win32;
 
 namespace StandardCsvAnonymize.App;
 
@@ -20,6 +19,7 @@ public partial class OptionsPage : UserControl
 
     private SettingsProfile _profile = null!;
     private PersonalTerm[] _items = [];
+    internal IDialogs Dialogs { private get; set; } = null!;
     internal Func<string, bool> Confirm { get; set; } = null!;
     public event Action<Preferences>? SaveRequested;
     public event Action<Preferences, string>? DistributeRequested;
@@ -44,11 +44,24 @@ public partial class OptionsPage : UserControl
         Match.ItemsSource = Enum.GetValues<MatchMode>().Select(x => new Choice<MatchMode>(x, x.Caption()));
     }
 
-    public void ShowOptions(Preferences settings, SettingsProfile profile)
+    internal void ShowProfile(SettingsProfile profile, bool temporary)
     {
         _profile = profile;
-        Mode.Text = profile.Portable ? "EXE と同じフォルダーの設定" : "ユーザーごとの設定";
+        Mode.Text = (profile.Portable ? "EXE と同じフォルダーの設定" : "ユーザーごとの設定") +
+            (temporary ? "　｜　既定フォルダーに一時切替中" : "");
         Location.Text = $"設定の保存先　{profile.ConfigPath}\n個人情報の項目　{profile.TermsPath}";
+    }
+
+    internal void ShowFallback(Preferences settings, SettingsProfile profile)
+    {
+        ShowProfile(profile, true);
+        Folder.Text = settings.LayoutFolder;
+        AutoApply.IsChecked = settings.AutoApply;
+    }
+
+    public void ShowOptions(Preferences settings, SettingsProfile profile, bool temporary = false)
+    {
+        ShowProfile(profile, temporary);
         Input.SelectedValue = settings.InputEncoding;
         Output.SelectedValue = settings.OutputEncoding;
         Ending.SelectedValue = settings.OutputEnding;
@@ -181,9 +194,8 @@ public partial class OptionsPage : UserControl
     private void Distribute(object sender, RoutedEventArgs e)
     {
         if (!ReadyToSave()) return;
-        var dialog = new OpenFolderDialog { Title = "配布用設定を書き出すフォルダーを選択", AddToRecent = false };
-        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
-            DistributeRequested?.Invoke(Collect(), dialog.FolderName);
+        if (Dialogs.ChooseFolder("配布用設定を書き出すフォルダーを選択") is { } path)
+            DistributeRequested?.Invoke(Collect(), path);
     }
 
     internal static string Notices()
@@ -214,8 +226,7 @@ public partial class OptionsPage : UserControl
 
     private void Browse(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "レイアウトと辞書の保存先を選択", InitialDirectory = Folder.Text, AddToRecent = false };
-        if (dialog.ShowDialog(Window.GetWindow(this)) == true) Folder.Text = dialog.FolderName;
+        if (Dialogs.ChooseFolder("レイアウトと辞書の保存先を選択") is { } path) Folder.Text = path;
     }
 
     private Preferences Collect() =>

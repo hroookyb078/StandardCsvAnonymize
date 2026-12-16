@@ -45,14 +45,14 @@ public partial class MainWindow
         {
             Groups.ItemsSource = null;
             DictionaryPanel.Populate([]);
-            var names = await Task.Run(store.Names);
+            var names = await _storage.ReadAsync(_settings.LayoutFolder, store.Names);
             DictionaryPanel.Populate(names);
             Groups.ItemsSource = new[] { new Choice<string>("", "辞書を選択（なし）") }
                 .Concat(names.Select(n => new Choice<string>(n, n))).ToArray();
             Groups.SelectedIndex = 0;
             if (selected != null && names.Contains(selected, StringComparer.Ordinal))
             {
-                CurrentGroup = await Task.Run(() => store.Read(selected));
+                CurrentGroup = await _storage.ReadAsync(_settings.LayoutFolder, () => store.Read(selected));
                 Groups.SelectedValue = selected;
             }
         }
@@ -79,7 +79,7 @@ public partial class MainWindow
         await Execute("辞書を読み込み中", async (_, _) =>
         {
             var store = GroupFiles;
-            try { CurrentGroup = await Task.Run(() => store.Read(name)); }
+            try { CurrentGroup = await _storage.ReadAsync(_settings.LayoutFolder, () => store.Read(name)); }
             catch { ClearGroup(); throw; }
             Status.Text = _work.Loaded ? "辞書を選択しました。「辞書適用」で現在の CSV にも使えます。" :
                 "辞書を選択しました。CSV を開くと一致するヘッダーを確認します。";
@@ -93,14 +93,14 @@ public partial class MainWindow
         string note = confirmed == 0 ? "空の辞書を作成します。" :
             $"現在の CSV の確定済み {confirmed} 列を登録します。保持の指定も含みます。";
         var name = _dialogs.AskName("マスキング辞書に名前を付けて保存", "",
-            note + "\nレイアウト保存先に「辞書名.group.json」を保存します。\nヘッダーと固定値に個人情報を含めないでください。\n\n辞書名", true);
+            note + "\nレイアウト保存先に「辞書名.group.json」を保存します。\nヘッダー・固定値・設定の理由に個人情報や秘密鍵を含めないでください。\n\n辞書名", true);
         if (name == null) return;
         await Execute("辞書を作成中", async (_, _) =>
         {
             var created = MaskingGroup.Create(name).Merge(_work.Plan(), _dialogs.Resolve);
             if (created == null) { Status.Text = "辞書の作成を取り消しました。"; return; }
             var store = GroupFiles;
-            await Task.Run(() => store.Save(created));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(created));
             await PopulateGroups(created.Name);
             _work.GroupSaved(created);
             Status.Text = $"辞書に {created.Entries.Length:N0} 項目を保存しました。レイアウトは変更していません。";
@@ -117,7 +117,7 @@ public partial class MainWindow
         await Execute("辞書を保存中", async (_, _) =>
         {
             var store = GroupFiles;
-            var saved = await Task.Run(() => store.Copy(group, name, rename));
+            var saved = await _storage.WriteAsync(_settings.LayoutFolder, () => store.Copy(group, name, rename));
             if (rename) _work.DictionaryRenamed(group.Name, name);
             await PopulateGroups(saved.Name);
             Status.Text = rename ? "辞書名を変更しました。" : "選択した辞書を複製しました。";
@@ -132,7 +132,7 @@ public partial class MainWindow
         await Execute("辞書を削除中", async (_, _) =>
         {
             var store = GroupFiles;
-            await Task.Run(() => store.Delete(group));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Delete(group));
             _work.DictionaryRemoved(group.Name);
             await PopulateGroups();
             Status.Text = "辞書を削除しました。現在の列設定は変更していません。";
@@ -152,7 +152,7 @@ public partial class MainWindow
                 Entries = group.Entries.Where(item => item.Header != entry.Header).ToArray(),
                 SavedAt = DateTimeOffset.UtcNow
             };
-            await Task.Run(() => store.Save(updated, group));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(updated, group));
             _work.DictionaryRemoved(group.Name, entry.Header);
             CurrentGroup = updated;
             Status.Text = "辞書から項目を削除しました。現在の列設定は変更していません。";
@@ -165,14 +165,14 @@ public partial class MainWindow
         if (_dialogs.Choose(dialog) is not { } path) return;
         await Execute("辞書の内容を検証中", async (_, _) =>
         {
-            var input = await Task.Run(() => GroupStore.Import(path));
+            var input = await _storage.ReadAsync(path, () => GroupStore.Import(path));
             var name = _dialogs.AskName("新しい辞書としてインポート", input.Name,
                 $"{input.Entries.Length:N0} 項目中「保持」が {input.Entries.Count(e => e.Method == Method.Keep):N0} 項目あります。\n" +
                 "信頼できる辞書だけを読み込んでください。\n\n辞書名", true);
             if (name == null) return;
             var store = GroupFiles;
             var created = input with { Name = name, SavedAt = DateTimeOffset.UtcNow };
-            await Task.Run(() => store.Save(created));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(created));
             await PopulateGroups(created.Name);
             Status.Text = "辞書をインポートしました。適用前に内容を確認してください。";
         }, loading: true);
@@ -189,12 +189,13 @@ public partial class MainWindow
         if (_dialogs.Choose(dialog) is not { } path) return;
         await Execute("辞書を書き出し中", async (_, _) =>
         {
-            var target = new Destination(path);
+            var target = await _storage.ReadAsync(path, () => new Destination(path));
             SettingsProfile.ValidateExport(target);
-            if (!Confirm($"辞書「{group.Name}」を書き出しますか？\n辞書名、ヘッダー、固定値、置換パターンを平文で保存します。" +
+            if (!Confirm($"辞書「{group.Name}」を書き出しますか？\n辞書名、ヘッダー、固定値、置換パターン、設定の理由を平文で保存します。" +
                 (target.Exists ? "\n既存の JSON ファイルを上書きします。" : ""), "辞書をエクスポート")) return;
             var store = GroupFiles;
-            await Task.Run(() => store.Export(group, target, target.Exists));
+            await _storage.CheckAsync(_settings.LayoutFolder);
+            await _storage.WriteAsync(path, () => store.Export(group, target, target.Exists));
             Status.Text = "辞書を書き出しました。共有前に内容とアクセス権を確認してください。";
         });
     }
@@ -205,16 +206,16 @@ public partial class MainWindow
         await Execute("辞書を更新中", async (_, _) =>
         {
             var store = GroupFiles;
-            await Task.Run(() => store.CheckCurrent(group));
+            await _storage.ReadAsync(_settings.LayoutFolder, () => store.CheckCurrent(group));
             var updated = group.Merge(_work.Plan(), _dialogs.Resolve);
             if (updated == null) { Status.Text = "更新を取り消しました。辞書は変更していません。"; return; }
             if (updated == group) { Status.Text = "追加・変更する項目はありません。"; return; }
             int added = updated.Entries.Length - group.Entries.Length;
             int changed = group.Entries.Zip(updated.Entries).Count(pair => pair.First != pair.Second);
             if (!Confirm($"「{group.Name}」に {added} 項目を追加、{changed} 項目を更新します。\n" +
-                "保持を含む確定済みの設定を保存します。ヘッダーや固定値に個人情報がないことを確認しましたか？",
+                "保持を含む確定済みの設定を保存します。ヘッダー・固定値・設定の理由に個人情報や秘密鍵がないことを確認しましたか？",
                 "辞書更新")) return;
-            await Task.Run(() => store.Save(updated, group));
+            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(updated, group));
             CurrentGroup = updated;
             _work.GroupSaved(updated);
             Status.Text = $"辞書を保存しました。追加 {added} 項目、更新 {changed} 項目。レイアウトは変更していません。";
@@ -238,7 +239,7 @@ public partial class MainWindow
     {
         if (CurrentGroup is not { } group || _work.Data == null) return null;
         var store = GroupFiles;
-        try { await Task.Run(() => store.CheckCurrent(group)); }
+        try { await _storage.ReadAsync(_settings.LayoutFolder, () => store.CheckCurrent(group)); }
         catch (Exception ex) when (ex is UserError or UnauthorizedAccessException or IOException)
         {
             ClearGroup();

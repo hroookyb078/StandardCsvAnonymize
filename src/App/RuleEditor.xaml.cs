@@ -10,6 +10,10 @@ public partial class RuleEditor : UserControl
     private bool _loading = true;
     private FieldView? _first;
     private Rule _rule = Rule.Unset;
+    private bool _methodEdited;
+    private bool _mixedReasons;
+    internal bool ReasonEdited { get; private set; }
+    private bool ReasonOnly => ReasonEdited && !_methodEdited;
     internal SessionKey Session { get; set; } = null!;
     internal bool KeyChanged => !string.Equals(Secret.Text, Session.Reveal(), StringComparison.OrdinalIgnoreCase);
 
@@ -20,12 +24,14 @@ public partial class RuleEditor : UserControl
     }
     public bool HasDraft { get; private set; }
     public event Action<Rule>? Submitted;
+    internal event Action<string?>? ReasonSubmitted;
     public event Action? DraftChanged;
     public event Action? RevertRequested;
 
     public RuleEditor()
     {
         InitializeComponent();
+        Reason.MaxLength = Rule.MaxReasonLength;
         DatePrecision.ItemsSource = Enum.GetValues<DateUnit>().Select(x => new Choice<DateUnit>(x, x.Caption()));
         AddressPrecision.ItemsSource = Enum.GetValues<AddressLevel>().Select(x => new Choice<AddressLevel>(x, x.Caption()));
         RoundMode.ItemsSource = Enum.GetValues<Rounding>().Select(x => new Choice<Rounding>(x, x.Caption()));
@@ -48,11 +54,15 @@ public partial class RuleEditor : UserControl
         OriginText.Text = selected.Length switch
         {
             0 => "左の一覧から設定する列を選んでください。",
-            1 => _first!.Status + (_first.Candidate ? "　反映するとこの候補を承認します。" : ""),
+            1 => _first!.Status + (_first.Candidate ? "　処理方法の反映で承認します。理由だけの変更は承認に含みません。" : ""),
             _ => "選択した全列に同じ処理を適用します。"
         };
         Before.Text = _first?.Before ?? "—";
         var current = selected.Length == 1 ? _first!.Setting.Rule : Rule.Unset;
+        var reason = _first?.Setting.Rule.Reason;
+        _mixedReasons = selected.Any(f => f.Setting.Rule.Reason != reason);
+        Reason.Text = _mixedReasons ? "" : reason ?? "";
+        _methodEdited = ReasonEdited = false;
         Methods.SelectedValue = current.Method;
         LoadOptions(current.Method, current.Parameters);
         _loading = false;
@@ -139,7 +149,7 @@ public partial class RuleEditor : UserControl
 
     private void ParameterKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && e.OriginalSource is TextBox && Commit.IsEnabled &&
+        if (e.Key == Key.Enter && e.OriginalSource is TextBox && e.OriginalSource != Reason && Commit.IsEnabled &&
             Keyboard.Modifiers == ModifierKeys.None)
         {
             e.Handled = true;
@@ -150,6 +160,8 @@ public partial class RuleEditor : UserControl
     private void Edited(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        if (sender == Reason) ReasonEdited = true;
+        else _methodEdited = true;
         HasDraft = true;
         ValidateDraft();
         DraftChanged?.Invoke();
@@ -158,6 +170,9 @@ public partial class RuleEditor : UserControl
     private void ValidateDraft()
     {
         var method = (Method)Methods.SelectedValue;
+        MixedReasons.Visibility = Show(_mixedReasons && !ReasonEdited);
+        EraseReason.IsEnabled = Reason.Text.Length > 0 || (_mixedReasons && !ReasonEdited);
+        Commit.Content = ReasonOnly ? "理由のみ反映" : "選択列に反映";
         bool half = Fixed.Text.Any(c => c is >= '･' and <= 'ﾟ');
         bool full = Kana.CanConvert(Fixed.Text);
         WidthHint.Visibility = Show(method == Method.FixedValue && (half || full));
@@ -175,10 +190,15 @@ public partial class RuleEditor : UserControl
             Method.RoundNumber => new(Digits: int.TryParse(Digits.Text, out int n) ? n : null,
                 Rounding: RoundMode.SelectedValue as Rounding?),
             _ => new Parameters()
-        });
-        string? error = _rule.Error;
+        }, string.IsNullOrWhiteSpace(Reason.Text) ? null : Reason.Text);
+        string? error = ReasonOnly && Rule.ValidReason(_rule.Reason) ? null : _rule.Error;
+        if (_rule.Reason is { Length: >= 64 } text &&
+            (text.Contains(Session.Reveal(), StringComparison.OrdinalIgnoreCase) ||
+             (Secret.Text.Length == 64 && text.Contains(Secret.Text, StringComparison.OrdinalIgnoreCase))))
+            error = "秘密鍵は理由に保存できません。入力内容を確認してください。";
         After.Text = "—";
-        if (error == null)
+        if (error == null && ReasonOnly) After.Text = _first?.After ?? "—";
+        else if (error == null)
         {
             try
             {
@@ -216,7 +236,22 @@ public partial class RuleEditor : UserControl
     {
         // Read the final textbox contents, including any composition committed on focus loss.
         ValidateDraft();
-        if (Commit.IsEnabled) Submitted?.Invoke(_rule);
+        if (!Commit.IsEnabled) return;
+        if (ReasonOnly) ReasonSubmitted?.Invoke(_rule.Reason);
+        else Submitted?.Invoke(_rule);
+    }
+
+    internal void ApplySimple(Method method)
+    {
+        Methods.SelectedValue = method;
+        _methodEdited = true;
+        Apply(this, new RoutedEventArgs());
+    }
+
+    private void ClearReason(object sender, RoutedEventArgs e)
+    {
+        if (Reason.Text.Length > 0) Reason.Clear();
+        else Edited(Reason, e);
     }
 
     private void Clear(object sender, RoutedEventArgs e) => Submitted?.Invoke(Rule.Unset);

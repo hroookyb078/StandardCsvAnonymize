@@ -10,10 +10,12 @@ public partial class GroupReviewWindow : Window
     {
         public string Method => Rule.Method.Caption();
         public string Details => Rule.Describe();
+        public bool HasReason => !string.IsNullOrWhiteSpace(Rule.Reason);
         public bool HasDetails => Rule.Method is not (Core.Method.Blank or Core.Method.Keep or Core.Method.Unset);
     }
 
     private readonly bool _needsSelection;
+    internal RuleChoice? Selection { get; private set; }
 
     public GroupReviewWindow(MaskingGroup group, string[] headers)
     {
@@ -38,10 +40,20 @@ public partial class GroupReviewWindow : Window
         InitializeComponent();
         Title = "同じヘッダーの設定を選択";
         Heading.Text = Labels.Cell(conflict.Header);
-        Message.Text = "同じ名前の項目に複数の設定候補があります。使う設定を1つ選んでください。";
+        Message.Text = $"競合 {conflict.Position:N0} / {conflict.Total:N0}　処理方法と理由を確認し、使う設定を選んでください。";
         Choices.ItemsSource = conflict.Options.Select(o => new Summary(o.Source, o.Rule, true)).ToArray();
         Accept.IsEnabled = false;
-        Warning.Text = "キャンセルすると、今回の操作全体を取り消します。「保持」を選ぶ場合は内容をご確認ください。";
+        Batch.Visibility = Visibility.Visible;
+        AllBefore.IsEnabled = conflict.HasPrevious;
+        AllAfter.IsEnabled = conflict.HasSingleChange;
+        if (!conflict.HasPrevious)
+            AllBefore.ToolTip = AllAfter.ToolTip = "新規の同名列には変更前の設定がありません。個別に選んでください。";
+        else if (!conflict.HasSingleChange)
+            AllAfter.ToolTip = "変更後の候補が複数あります。使用する設定を個別に選んでください。";
+        Warning.Text = (!conflict.HasPrevious ? "新規の同名列です。使用する列を個別に選んでください。" :
+            !conflict.HasSingleChange ? "変更後の候補が複数あるため、変更後を使う場合は個別に選んでください。" :
+            "一括選択は選択済みを含む今回の全競合に適用します。変更後の候補が複数ある場合は個別に選びます。") +
+            " キャンセルで今回の操作全体を取り消します。";
     }
 
     private void Selected(object sender, SelectionChangedEventArgs e)
@@ -49,5 +61,20 @@ public partial class GroupReviewWindow : Window
         if (_needsSelection) Accept.IsEnabled = Choices.SelectedIndex >= 0;
     }
 
-    private void Confirm(object sender, RoutedEventArgs e) => DialogResult = true;
+    private void ChooseAll(object sender, RoutedEventArgs e)
+    {
+        if (!_needsSelection || sender is not Button { IsEnabled: true }) return;
+        Selection = new RuleChoice(sender == AllBefore ? 0 : 1, ApplyToAll: true);
+        DialogResult = true;
+    }
+
+    private void Confirm(object sender, RoutedEventArgs e)
+    {
+        if (_needsSelection)
+        {
+            if (Choices.SelectedIndex < 0) return;
+            Selection = new RuleChoice(Choices.SelectedIndex);
+        }
+        DialogResult = true;
+    }
 }

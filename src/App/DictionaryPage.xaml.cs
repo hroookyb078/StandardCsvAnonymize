@@ -11,6 +11,7 @@ public partial class DictionaryPage : UserControl
         public string Header => Labels.Cell(Entry.Header);
         public string MethodName => Entry.Method.Caption();
         public string Parameter => Entry.ToRule().Describe();
+        public string Reason => Labels.Cell(Entry.Reason);
     }
 
     private string[] _names = [];

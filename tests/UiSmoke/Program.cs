@@ -18,14 +18,15 @@ internal static partial class Program
         public string Name { get; set; } = "";
         public bool Accept { get; set; } = true;
         public string LastQuestion { get; private set; } = "";
-        public string LastNotification { get; private set; } = "";
+        public List<string> Notifications { get; } = [];
+        public string LastNotification => Notifications.LastOrDefault() ?? "";
         public bool CancelChooser { get; set; }
         public string? Choose(FileDialog dialog)
         {
             Check(!dialog.AddToRecent, "Do not add paths to Windows recent files");
             return CancelChooser ? null : Path;
         }
-        public string? ChooseFolder() => CancelChooser ? null : Path;
+        public string? ChooseFolder(string title = "CSV のフォルダを開く") => CancelChooser ? null : Path;
         public FolderEntry? InExplorer { get; private set; }
         public string? Copied { get; private set; }
         public void ShowInExplorer(FolderEntry entry) => InExplorer = entry;
@@ -34,14 +35,14 @@ internal static partial class Program
         public int GroupPrompts { get; private set; }
         public Func<string[]>? DisplayedHeaders { get; set; }
         public int Conflicts { get; private set; }
-        public int? Choice { get; set; } = 1;
+        public RuleChoice? Choice { get; set; } = 1;
         public bool ApplyGroup(MaskingGroup group, string[] headers)
         {
             Check(DisplayedHeaders!().SequenceEqual(headers), "The current CSV is displayed before a dictionary prompt");
             GroupPrompts++;
             return Accept;
         }
-        public int? Resolve(GroupConflict conflict)
+        public RuleChoice? Resolve(GroupConflict conflict)
         {
             Conflicts++;
             return Choice;
@@ -51,7 +52,7 @@ internal static partial class Program
             LastQuestion = message;
             return Accept;
         }
-        public void Notify(string message, string title, MessageBoxImage icon) => LastNotification = message;
+        public void Notify(string message, string title, MessageBoxImage icon) => Notifications.Add(message);
     }
 
     [STAThread]
@@ -130,9 +131,11 @@ internal static partial class Program
         async Task Render(string? name = null, Window? window = null)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            while (w.Busy.Visibility == Visibility.Visible) await Task.Delay(25, timeout.Token);
+            var main = window as MainWindow ?? w;
+            await main.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            while (main.Busy.Visibility == Visibility.Visible) await Task.Delay(25, timeout.Token);
             await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            w.UpdateLayout();
+            (window ?? w).UpdateLayout();
             if (pictures == null || name == null) return;
             Directory.CreateDirectory(pictures);
             var canvas = (FrameworkElement)(window ?? w).Content;
@@ -176,6 +179,7 @@ internal static partial class Program
         Check(w.Fields.Items.Count == 10 && !w.Run.IsEnabled, "New header");
         w.Layouts.SelectedIndex = 0;
         Click(w.ApplyLayout);
+        await Render();
         w.Fields.SelectedIndex = 4;
         await Render("candidate");
         w.Width = 960;
@@ -295,6 +299,7 @@ internal static partial class Program
         Check(vm.Active == null && vm.Pending == 9 && w.Layouts.SelectedIndex == -1, "Multiple exact layouts require choice");
         w.Layouts.SelectedValue = template.Id;
         Click(w.ApplyLayout);
+        await Render();
         Check(vm.Active?.Id == template.Id && w.Run.IsEnabled, "Select exact layout");
         var otherInstance = new LayoutStore(options.LayoutFolder);
         otherInstance.Delete(template);
@@ -391,6 +396,7 @@ internal static partial class Program
         await Render();
         Check(vm.Active == null && vm.Pending == 9 && w.ApplyLayout.IsEnabled, "No automatic application");
         Click(w.ApplyLayout);
+        await Render();
         Check(vm.Active != null && vm.Ready, "Manual application");
         w.InputCode.SelectedValue = CsvEncoding.Cp932;
         w.OutputCode.SelectedValue = CsvEncoding.Cp932;
@@ -400,6 +406,7 @@ internal static partial class Program
         OpenFromMenu(w);
         await Render();
         Click(w.ApplyLayout);
+        await Render();
         w.CompareTab.IsChecked = true;
         await Render("comparison");
         var top = MainWindow.Descendant<ScrollViewer>(w.PreviewGrid)!;
@@ -535,5 +542,6 @@ internal static partial class Program
         Check(w.Editor.Secret.Text == "", "Key cleared at close");
         try { vm.Key.Reveal(); throw new InvalidOperationException("Expected disposed key"); }
         catch (ObjectDisposedException) { }
+        await VerifyRecoveryAndReasons(root, Render);
     }
 }

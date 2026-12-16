@@ -39,7 +39,8 @@ public sealed class LayoutStore(string folder)
                     StringComparison.OrdinalIgnoreCase)) unreadable++;
                 else valid.Add(layout);
             }
-            catch (Exception ex) when (ex is UserError or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (!StorageAccess.IsNetworkError(ex) &&
+                ex is UserError or IOException or UnauthorizedAccessException)
             {
                 unreadable++;
             }
@@ -56,11 +57,13 @@ public sealed class LayoutStore(string folder)
         if (target.Exists)
         {
             var current = Import(target.Path);
-            if (current.Name == expected.Name && current.SavedAt == expected.SavedAt &&
+            if (current.Id == expected.Id && current.Name == expected.Name && current.SavedAt == expected.SavedAt &&
                 current.Columns.SequenceEqual(expected.Columns)) return target;
         }
         throw new UserError("保存済み設定が変更されました。一覧を再読み込みしてください。");
     }
+
+    public void CheckCurrent(Layout expected) => GetCurrent(expected);
 
     public void Save(Layout layout, Layout? previous = null)
     {

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         FontFamily="Yu Gothic UI, Meiryo UI" FontSize="14" Foreground="{StaticResource Ink}"
         Background="{StaticResource Canvas}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Width="610" Height="470" MinWidth="460" MinHeight="340">
+        Width="670" Height="540" MinWidth="480" MinHeight="430">
     <Border Background="{StaticResource Canvas}" Padding="20,16">
         <DockPanel>
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
@@ -14,6 +14,12 @@
             </StackPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                 <TextBlock x:Name="Warning" Style="{StaticResource Note}" Foreground="{StaticResource Alert}" Margin="0,0,0,10"/>
+                <UniformGrid x:Name="Batch" Columns="2" Margin="0,0,0,10" Visibility="Collapsed">
+                    <Button x:Name="AllBefore" Content="全て変更前を適用" Click="ChooseAll" Margin="0,0,4,0"
+                            ToolTip="今回の競合で、変更前の設定があるものを全て変更前に揃えます" ToolTipService.ShowOnDisabled="True"/>
+                    <Button x:Name="AllAfter" Content="全て変更後を適用" Click="ChooseAll" Margin="4,0,0,0"
+                            ToolTip="今回の競合で、変更後の候補が1つのものを全て変更後に揃えます" ToolTipService.ShowOnDisabled="True"/>
+                </UniformGrid>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button IsCancel="True" x:Name="Decline" Content="キャンセル" MinWidth="98" Margin="0,0,8,0"/>
                     <Button x:Name="Accept" Click="Confirm" Style="{StaticResource Primary}" Content="選択した設定を使う" MinWidth="104"/>
@@ -21,7 +27,8 @@
             </StackPanel>
             <ListBox x:Name="Choices" Background="White" BorderThickness="1" BorderBrush="{StaticResource Outline}"
                      AutomationProperties.Name="設定内容" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     HorizontalContentAlignment="Stretch" SelectionMode="Single" SelectionChanged="Selected">
+                     HorizontalContentAlignment="Stretch" SelectionMode="Single" SelectionChanged="Selected"
+                     VirtualizingPanel.ScrollUnit="Pixel">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -30,7 +37,8 @@
                                 <ControlTemplate TargetType="ListBoxItem">
                                     <Border x:Name="Card" Background="White" BorderBrush="#E2E9ED" BorderThickness="0,0,0,1" Padding="12,10">
                                         <DockPanel>
-                                            <RadioButton x:Name="Pick" Focusable="False" IsHitTestVisible="False" Margin="0,0,12,0" VerticalAlignment="Center"
+                                            <RadioButton x:Name="Pick" Focusable="False" IsHitTestVisible="False" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                         MinWidth="0" Width="24" Padding="0"
                                                          IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
                                             <ContentPresenter/>
                                         </DockPanel>
@@ -63,6 +71,10 @@
                             <TextBlock Text="{Binding Method}" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding Details}" Style="{StaticResource Note}" Margin="0,2,0,0"
                                        Visibility="{Binding HasDetails, Converter={StaticResource BoolVisibility}}"/>
+                            <StackPanel Visibility="{Binding HasReason, Converter={StaticResource BoolVisibility}}" Margin="0,5,0,0">
+                                <TextBlock Text="設定の理由・考え方" Style="{StaticResource Note}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Rule.Reason}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

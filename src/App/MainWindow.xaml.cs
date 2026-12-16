@@ -21,18 +21,22 @@ public partial class MainWindow : Window
     private bool _started;
     private CsvEncoding _input;
 
-    private readonly SettingsProfile _profile;
     private readonly IDialogs _dialogs;
 
     public MainWindow() : this(null) { }
 
-    internal MainWindow(string? profile, IDialogs? dialogs = null)
+    internal MainWindow(string? profile, IDialogs? dialogs = null, StorageAccess? storage = null, string? executableFolder = null)
     {
-        _profile = profile == null ? new(Preferences.Root, AppContext.BaseDirectory) : new(profile);
+        _storage = storage ?? new();
+        _executableFolder = profile == null ? AppContext.BaseDirectory : executableFolder;
+        _profile = _local = new(profile ?? Preferences.Root);
         _settings = _profile.Defaults;
         _dialogs = dialogs ?? new Dialogs(this, () => _library.Layouts);
         InitializeComponent();
         Folders.Dialogs = _dialogs;
+        Folders.Storage = _storage;
+        Folders.Failed += Warn;
+        OptionsPanel.Dialogs = _dialogs;
         Folders.Browse.Click += ChooseFolder;
         Folders.Report += message => Status.Text = message;
         Folders.FileRequested += path => Open(path, _settings.InputEncoding, Folders.Root?.Item?.FullPath);
@@ -52,6 +56,7 @@ public partial class MainWindow : Window
         OutputCode.ItemsSource = OptionsPage.Outputs;
         OutputLine.ItemsSource = OptionsPage.Endings;
         Editor.Submitted += Commit;
+        Editor.ReasonSubmitted += UpdateReasons;
         Editor.DraftChanged += RefreshActions;
         Editor.RevertRequested += () =>
         {
@@ -85,24 +90,13 @@ public partial class MainWindow : Window
     {
         if (_started) return;
         _started = true;
-        try { _settings = _profile.Read(Warn); }
-        catch (Exception ex)
-        {
-            _settings = _profile.Defaults with { AutoApply = false };
-            Warn("アプリ設定を読み込めないため、既定値で起動します。設定画面で保存先を確認してください。\n" + Explain(ex));
-        }
-        OptionsPanel.ShowOptions(_settings, _profile);
-        _work.ConfigureNames(_settings.PersonalItems);
-        await Execute("レイアウトを読み込み中", async (_, _) =>
-        {
-            await LoadLibrary();
-            await PopulateGroups();
-        }, loading: true);
+        await Execute("設定とレイアウトを読み込み中", (_, _) => InitializeSettings(), loading: true);
     }
 
     private static string Explain(Exception ex) => ex switch
     {
         UserError error => error.Message,
+        StorageException error => error.Message,
         UnauthorizedAccessException => "アクセスが拒否されました。ファイルの権限と読み取り専用の指定を確認してください。",
         DirectoryNotFoundException => "フォルダーがありません。保存先を確認してください。",
         FileNotFoundException => "ファイルが見つかりません。選択し直してください。",
@@ -169,6 +163,7 @@ public partial class MainWindow : Window
         {
             Status.Text = "処理をキャンセルしました。ファイルは変更していません。";
         }
+        catch (StorageException ex) { Warn(await StorageWarning(ex)); }
         catch (Exception ex) { Warn(Explain(ex)); }
         finally
         {
@@ -296,10 +291,11 @@ public partial class MainWindow : Window
         if (!CanDiscard()) return;
         await Execute("CSV を検証中", async (progress, token) =>
         {
-            var data = await Task.Run(() =>
+            int sampleSize = _settings.SampleSize;
+            var data = await _storage.ReadAsync(path, cancellation =>
             {
                 if (folderRoot != null) FolderCatalog.CheckEntry(folderRoot, path);
-                return CsvService.Inspect(path, code, _settings.SampleSize, progress, token);
+                return CsvService.Inspect(path, code, sampleSize, progress, cancellation);
             }, token);
             token.ThrowIfCancellationRequested();
             // A different instance may have edited, deleted or added a matching layout.
@@ -307,7 +303,13 @@ public partial class MainWindow : Window
             var store = Store;
             Library library;
             bool unavailable = false;
-            try { library = await Task.Run(() => store.Read(token)); }
+            try { library = await _storage.ReadAsync(_settings.LayoutFolder, store.Read, token); }
+            catch (StorageException ex)
+            {
+                Warn(await UseDefaultLibrary(ex));
+                library = _library;
+                unavailable = true;
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 library = new([], 0);
@@ -362,24 +364,26 @@ public partial class MainWindow : Window
             Warn("入力文字コードが変更されています。「再読込」を押すか、元の選択に戻してください。");
             return;
         }
-        var dialog = new SaveFileDialog
-        {
-            Title = "マスキング済み CSV の出力先", Filter = "CSV ファイル (*.csv)|*.csv", DefaultExt = ".csv",
-            FileName = Path.GetFileNameWithoutExtension(data.Path) + "_masked.csv",
-            InitialDirectory = Path.GetDirectoryName(data.Path), OverwritePrompt = false, AddToRecent = false
-        };
-        if (_dialogs.Choose(dialog) is not { } path) return;
-        if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
-        {
-            Warn("出力は拡張子 .csv のファイルを選択してください。");
-            return;
-        }
-
-        var plan = _work.Plan();
-        var options = new OutputOptions((CsvEncoding)OutputCode.SelectedValue, (LineEnding)OutputLine.SelectedValue);
         await Execute("出力先を確認中", async (progress, token) =>
         {
-            var destination = new Destination(path);
+            var inputState = await _storage.CheckAsync(data.Path, token);
+            var dialog = new SaveFileDialog
+            {
+                Title = "マスキング済み CSV の出力先", Filter = "CSV ファイル (*.csv)|*.csv", DefaultExt = ".csv",
+                FileName = Path.GetFileNameWithoutExtension(data.Path) + "_masked.csv",
+                InitialDirectory = inputState == StorageState.Local ? Path.GetDirectoryName(data.Path) : null,
+                OverwritePrompt = false, AddToRecent = false
+            };
+            if (_dialogs.Choose(dialog) is not { } path) return;
+            if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                Warn("出力は拡張子 .csv のファイルを選択してください。");
+                return;
+            }
+
+            var plan = _work.Plan();
+            var options = new OutputOptions((CsvEncoding)OutputCode.SelectedValue, (LineEnding)OutputLine.SelectedValue);
+            var destination = await _storage.ReadAsync(path, () => new Destination(path), token);
             string warning = destination.Exists ? "\n\n既存の出力ファイルを上書きします。" : "";
             if (_work.Kept == plan.Length) warning += "\n\nすべての列が「保持」です。マスキングされる列はありません。";
             var code = options.Encoding == CsvEncoding.Auto ? data.Encoding : options.Encoding;
@@ -398,8 +402,9 @@ public partial class MainWindow : Window
                 "\n\nこの内容で出力しますか？";
             if (!Confirm(message, "CSV 出力の最終確認")) return;
             Stage.Text = "元の CSV を再確認中";
-            var result = await Task.Run(() =>
-                CsvService.Export(data, plan, destination, destination.Exists, options, progress, token, _work.Key));
+            await _storage.CheckAsync(data.Path, token);
+            var result = await _storage.WriteAsync(path, () =>
+                CsvService.Export(data, plan, destination, destination.Exists, options, progress, token, _work.Key), token);
             Status.Text = $"出力完了　{result.Rows:N0} 行 / {plan.Length:N0} 列";
             string formulas = result.FormulaCells == 0 ? "" :
                 $"\n\n数式として解釈される可能性があるセルが {result.FormulaCells:N0} 件あります。\n表計算ソフトには文字列として取り込んでください。";

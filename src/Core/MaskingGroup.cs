@@ -1,15 +1,27 @@
 namespace StandardCsvAnonymize.Core;
 
 // No file paths, samples, column positions or session keys belong in a shared group.
-public sealed record GroupEntry(string Header, Method Method, Parameters Parameters)
+public sealed record GroupEntry(string Header, Method Method, Parameters Parameters, string? Reason = null)
 {
-    public Rule ToRule() => new(Method, Parameters);
+    public Rule ToRule() => new(Method, Parameters, Reason);
+    internal static GroupEntry From(string header, Rule rule) => new(header, rule.Method, rule.Parameters, rule.Reason);
 }
 
 public sealed record RuleOption(string Source, Rule Rule);
-public sealed record GroupConflict(string Header, RuleOption[] Options);
+public sealed record GroupConflict(string Header, RuleOption[] Options, bool HasPrevious = true)
+{
+    public bool HasSingleChange => HasPrevious && Options.Length == 2;
+    public int Position { get; init; } = 1;
+    public int Total { get; init; } = 1;
+}
+
+public readonly record struct RuleChoice(int Index, bool ApplyToAll = false)
+{
+    public static implicit operator RuleChoice(int index) => new(index);
+}
+
 public sealed record GroupMatch(int Columns, int Kept, int Duplicates);
-public delegate int? ChooseRule(GroupConflict conflict);
+public delegate RuleChoice? ChooseRule(GroupConflict conflict);
 
 public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset SavedAt, GroupEntry[] Entries)
 {
@@ -39,6 +51,32 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         return new(matched.Length, matched.Count(h => map[h].Method == Method.Keep), duplicates);
     }
 
+    // Batch decisions cover this operation only, including earlier individual choices.
+    // A new duplicate has no "before", and two different replacements have no single "after".
+    private static int[]? Resolve(List<(int Index, GroupConflict Item)> conflicts, ChooseRule choose)
+    {
+        int? all = null;
+        var answers = new int[conflicts.Count];
+        for (int i = 0; i < conflicts.Count; i++)
+        {
+            var item = conflicts[i].Item;
+            if (all == 0 && item.HasPrevious || all == 1 && item.HasSingleChange) continue;
+            if (choose(item with { Position = i + 1, Total = conflicts.Count }) is not { } answer) return null;
+            if (answer.Index < 0 || answer.Index >= item.Options.Length ||
+                answer.ApplyToAll && !(answer.Index == 0 && item.HasPrevious || answer.Index == 1 && item.HasSingleChange))
+                throw new UserError("使用する設定を選択してください。");
+            answers[i] = answer.Index;
+            if (answer.ApplyToAll) all = answer.Index;
+        }
+        for (int i = 0; i < conflicts.Count; i++)
+        {
+            var item = conflicts[i].Item;
+            if (all == 0 && item.HasPrevious) answers[i] = 0;
+            if (all == 1 && item.HasSingleChange) answers[i] = 1;
+        }
+        return answers;
+    }
+
     // Return a new plan only after every conflict has been resolved. Cancellation is all-or-nothing.
     public Assignment[]? Apply(IReadOnlyList<Assignment> current, ChooseRule choose)
     {
@@ -47,21 +85,22 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         var duplicates = current.GroupBy(a => a.Header, StringComparer.Ordinal)
             .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         var result = current.ToArray();
+        var conflicts = new List<(int Index, GroupConflict Item)>();
         for (int i = 0; i < result.Length; i++)
         {
             var a = current[i];
             if (!rules.TryGetValue(a.Header, out var rule) || rule == a.Rule && a.Origin != Origin.Candidate) continue;
-            if (duplicates.Contains(a.Header) || a.Rule.Method != Method.Unset && a.Rule != rule)
+            if (duplicates.Contains(a.Header) || a.Rule != Rule.Unset && a.Rule != rule)
             {
-                int? resolution = choose(new(a.Header, [
+                conflicts.Add((i, new(a.Header, [
                     new($"変更前　CSV {i + 1} 列目" + (a.Origin == Origin.Candidate ? "（承認待ち）" : ""), a.Rule),
-                    new("変更後　辞書の設定", rule)]));
-                if (resolution == null) return null;
-                if (resolution == 0) continue;
-                if (resolution != 1) throw new UserError("適用する設定を選択してください。");
+                    new("変更後　辞書の設定", rule)])));
             }
             result[i] = new(a.Header, rule, Origin.Group);
         }
+        if (Resolve(conflicts, choose) is not { } answers) return null;
+        for (int i = 0; i < conflicts.Count; i++)
+            if (answers[i] == 0) result[conflicts[i].Index] = current[conflicts[i].Index];
         return result;
     }
 
@@ -69,6 +108,7 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
     {
         Validate();
         var entries = Entries.ToList();
+        var conflicts = new List<(int Index, GroupConflict Item)>();
         var byHeader = Entries.Select((e, i) => (e.Header, i)).ToDictionary(x => x.Header, x => x.i, StringComparer.Ordinal);
         var confirmed = current.Select((a, i) => (Item: a, Column: i + 1))
             .Where(x => x.Item.Origin != Origin.Candidate && x.Item.Rule.Method != Method.Unset);
@@ -84,13 +124,18 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
                 options.Add(new($"{(exists ? "変更後　" : "")}CSV {x.Column} 列目", x.Item.Rule));
             }
 
-            int? selection = options.Count == 1 ? 0 : choose(new(batch.Key, options.ToArray()));
-            if (selection == null) return null;
-            if (selection < 0 || selection >= options.Count) throw new UserError("保存する設定を選択してください。");
-            var picked = options[selection.Value].Rule;
-            var entry = new GroupEntry(batch.Key, picked.Method, picked.Parameters);
-            if (exists) entries[index] = entry;
-            else entries.Add(entry);
+            if (!exists)
+            {
+                index = entries.Count;
+                entries.Add(GroupEntry.From(batch.Key, options[0].Rule));
+            }
+            if (options.Count > 1) conflicts.Add((index, new(batch.Key, options.ToArray(), exists)));
+        }
+        if (Resolve(conflicts, choose) is not { } answers) return null;
+        for (int i = 0; i < conflicts.Count; i++)
+        {
+            var (index, item) = conflicts[i];
+            entries[index] = GroupEntry.From(item.Header, item.Options[answers[i]].Rule);
         }
 
         if (Entries.SequenceEqual(entries)) return this;

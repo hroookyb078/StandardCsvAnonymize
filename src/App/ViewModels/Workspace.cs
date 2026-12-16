@@ -127,6 +127,7 @@ public sealed class FieldView(int index, Assignment setting, string? example, Se
     }
     public string MethodName => setting.Rule.Method.Caption();
     public string Parameter => setting.Rule.Describe();
+    public string Reason => Labels.Cell(setting.Rule.Reason);
     public bool Pending { get; } = setting.Error != null;
     public bool Candidate => setting.Origin == Origin.Candidate;
     public bool Keep => setting.Rule.Method == Method.Keep;
@@ -232,11 +233,24 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
         Rebuild(Mapping.Apply(layout, Data.Headers));
     }
 
-    public void Assign(IEnumerable<FieldView> selection, Rule rule)
+    public void UpdateReasons(IEnumerable<FieldView> selection, string? reason)
     {
         var plan = Plan();
         foreach (var field in selection)
-            plan[field.Number - 1] = new Assignment(field.Setting.Header, rule, Origin.Manual);
+            plan[field.Number - 1] = field.Setting with { Rule = field.Setting.Rule with { Reason = reason } };
+        if (plan.SequenceEqual(Plan())) return;
+        Dirty = true;
+        Rebuild(plan);
+    }
+
+    public void Assign(IEnumerable<FieldView> selection, Rule rule, bool preserveReasons = false)
+    {
+        var plan = Plan();
+        foreach (var field in selection)
+        {
+            var next = preserveReasons ? rule with { Reason = field.Setting.Rule.Reason } : rule;
+            plan[field.Number - 1] = new Assignment(field.Setting.Header, next, Origin.Manual);
+        }
         Dirty = true;
         Rebuild(plan);
     }

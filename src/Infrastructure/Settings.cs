@@ -11,12 +11,12 @@ public sealed record Preferences(int SchemaVersion, int SampleSize, CsvEncoding 
     bool AutoApply = true, PersonalTerm[]? PersonalItems = null)
 {
     public static string Root => Path.Combine(Environment.GetFolderPath(
-        Environment.SpecialFolder.LocalApplicationData), "StandardCsvAnonymize");
+        Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "StandardCsvAnonymize");
 
     public static Preferences Default => new(1, 50, CsvEncoding.Auto, CsvEncoding.Auto, LineEnding.Auto,
         Path.Combine(Root, "Layouts"));
 
-    internal void Validate()
+    public void Validate()
     {
         if (PersonalItems != null) _ = new PersonalNames(PersonalItems);
         if (SchemaVersion != 1 || SampleSize is < 1 or > 500 || InputEncoding == CsvEncoding.Utf8Bom ||
@@ -61,16 +61,24 @@ public sealed class SettingsProfile
     public string TermsPath => Path.Combine(Folder, Terms);
     public Preferences Defaults => Preferences.Default with { LayoutFolder = Path.Combine(Folder, "Layouts") };
 
-    // Select once per launch. The location cannot change underneath a running window.
+    // File.Exists hides disconnected drives and permission errors as "missing".
+    private static bool Exists(string path)
+    {
+        try { return !File.GetAttributes(path).HasFlag(FileAttributes.Directory); }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return false; }
+    }
+
+    public bool HasFiles() => Exists(ConfigPath) || Exists(TermsPath);
+
     public SettingsProfile(string userFolder, string? executableFolder = null)
     {
-        Portable = executableFolder != null && File.Exists(Path.Combine(executableFolder, Config));
+        Portable = executableFolder != null && Exists(Path.Combine(executableFolder, Config));
         Folder = Path.GetFullPath(Portable ? executableFolder! : userFolder);
     }
 
     private (Preferences Preferences, string[]? LegacyTerms) ReadConfig()
     {
-        string path = !Portable && !File.Exists(ConfigPath) ? Path.Combine(Folder, Legacy) : ConfigPath;
+        string path = !Portable && !Exists(ConfigPath) ? Path.Combine(Folder, Legacy) : ConfigPath;
         SettingsFile file;
         try { file = JsonFiles.Read<SettingsFile>(path); }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { file = new(1); }
@@ -88,7 +96,8 @@ public sealed class SettingsProfile
         Preferences prefs;
         string[]? inline;
         try { (prefs, inline) = ReadConfig(); }
-        catch (Exception e) when (warn != null && e is UserError or IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception e) when (warn != null && !StorageAccess.IsNetworkError(e) &&
+            e is UserError or IOException or UnauthorizedAccessException or ArgumentException)
         {
             warn("一般設定を読み込めません。既定値を使用し、自動適用を停止しました。設定を保存する前にファイルと保存先を確認してください。");
             prefs = Defaults with { AutoApply = false };
@@ -102,7 +111,8 @@ public sealed class SettingsProfile
         {
             // First launch or migration from a version with inline header names.
         }
-        catch (Exception e) when (warn != null && e is UserError or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (warn != null && !StorageAccess.IsNetworkError(e) &&
+            e is UserError or IOException or UnauthorizedAccessException)
         {
             warn("personal-items.json を読み込めません。個人情報の項目名称は基本セットを使用し、自動適用を停止しました。保存前に元のファイルを確認してください。");
             return prefs with { AutoApply = false };
@@ -122,10 +132,10 @@ public sealed class SettingsProfile
         return prefs with { PersonalItems = migrated };
     }
 
-    public void Save(Preferences value)
+    public void Save(Preferences value, bool createLayoutFolder = true)
     {
         value.Validate();
-        Directory.CreateDirectory(value.LayoutFolder);
+        if (createLayoutFolder) Directory.CreateDirectory(value.LayoutFolder);
         using var guard = WriteGuard.Acquire(Folder, ".standardcsv-settings.lock", "アプリ設定");
         var config = new Destination(ConfigPath);
         var terms = new Destination(TermsPath);

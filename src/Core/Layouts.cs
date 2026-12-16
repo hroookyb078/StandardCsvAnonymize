@@ -4,9 +4,10 @@ public enum CsvEncoding { Auto, Utf8, Utf8Bom, Cp932 }
 public enum LineEnding { Auto, CrLf, Lf, Cr }
 public enum Origin { Manual, Exact, Candidate, Approved, New, Conflict, Group }
 
-public sealed record Column(int Index, string Header, Method Method, Parameters Parameters, bool? RequiresApproval = null)
+public sealed record Column(int Index, string Header, Method Method, Parameters Parameters, bool? RequiresApproval = null,
+    string? Reason = null)
 {
-    public Rule ToRule() => new(Method, Parameters);
+    public Rule ToRule() => new(Method, Parameters, Reason);
 }
 
 public sealed record Layout(int SchemaVersion, Guid Id, string Name, DateTimeOffset SavedAt, Column[] Columns)
@@ -26,7 +27,8 @@ public sealed record Layout(int SchemaVersion, Guid Id, string Name, DateTimeOff
             if (c is null || c.Index != i || !IsValidHeader(c.Header))
                 throw new UserError($"{i + 1} 列目の列位置またはヘッダーが不正です。");
             var rule = c.ToRule();
-            if (rule == Rule.Unset && c.RequiresApproval != true) continue;
+            if (c.Method == Method.Unset && c.Parameters == Rule.Unset.Parameters &&
+                c.RequiresApproval != true && Rule.ValidReason(c.Reason)) continue;
             if (rule.Error is { } error) throw new UserError($"{i + 1} 列目：{error}");
         }
     }
@@ -70,9 +72,10 @@ public static class Mapping
             var matches = source[header];
             if (target[header].Count() > 1 || matches.Count() > 1)
                 return new Assignment(header, Rule.Unset, Origin.Conflict);
-            if (!matches.Any() || matches.Single().Method == Method.Unset)
+            if (!matches.Any())
                 return new Assignment(header, Rule.Unset, Origin.New);
-            return new Assignment(header, matches.Single().ToRule(), Origin.Candidate);
+            var match = matches.Single();
+            return new Assignment(header, match.ToRule(), match.Method == Method.Unset ? Origin.New : Origin.Candidate);
         }).ToArray();
     }
 
@@ -104,7 +107,7 @@ public static class Mapping
         ValidateHeaders(headers, settings);
         var layout = new Layout(1, id ?? Guid.NewGuid(), name, DateTimeOffset.UtcNow,
             settings.Select((a, i) => new Column(i, a.Header, a.Rule.Method, a.Rule.Parameters,
-                a.Origin == Origin.Candidate ? true : null)).ToArray());
+                a.Origin == Origin.Candidate ? true : null, a.Rule.Reason)).ToArray());
         layout.Validate();
         return layout;
     }

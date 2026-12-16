@@ -12,24 +12,42 @@ namespace StandardCsvAnonymize.App;
 internal interface IDialogs
 {
     string? Choose(FileDialog dialog);
-    string? ChooseFolder();
+    string? ChooseFolder(string title = "CSV のフォルダを開く");
     void ShowInExplorer(FolderEntry entry);
     void CopyPath(string path);
     string? AskName(string title, string initial, string? message = null, bool group = false);
     bool ApplyGroup(MaskingGroup group, string[] headers);
-    int? Resolve(GroupConflict conflict);
+    RuleChoice? Resolve(GroupConflict conflict);
     bool Confirm(string message, string title);
     void Notify(string message, string title, MessageBoxImage icon);
 }
 
 internal sealed class Dialogs(Window owner, Func<Layout[]> layouts) : IDialogs
 {
-    public string? Choose(FileDialog dialog) => dialog.ShowDialog(owner) == true ? dialog.FileName : null;
-
-    public string? ChooseFolder()
+    private bool ShowPicker(CommonItemDialog dialog)
     {
-        var dialog = new OpenFolderDialog { Title = "CSV のフォルダを開く", AddToRecent = false };
-        return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
+        try
+        {
+            // Do not ask the shell to reopen an unchecked, previously used SMB location.
+            if (string.IsNullOrEmpty(dialog.InitialDirectory))
+                dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile,
+                    Environment.SpecialFolderOption.DoNotVerify);
+            return dialog.ShowDialog(owner) == true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or
+            System.ComponentModel.Win32Exception or ArgumentException)
+        {
+            Notify("場所を開けません。接続先とアクセス権を確認して、もう一度選択してください。", "場所の選択", MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
+    public string? Choose(FileDialog dialog) => ShowPicker(dialog) ? dialog.FileName : null;
+
+    public string? ChooseFolder(string title = "CSV のフォルダを開く")
+    {
+        var dialog = new OpenFolderDialog { Title = title, AddToRecent = false };
+        return ShowPicker(dialog) ? dialog.FolderName : null;
     }
 
     public void CopyPath(string path) => Clipboard.SetText(path);
@@ -68,10 +86,10 @@ internal sealed class Dialogs(Window owner, Func<Layout[]> layouts) : IDialogs
     public bool ApplyGroup(MaskingGroup group, string[] headers) =>
         new GroupReviewWindow(group, headers) { Owner = owner }.ShowDialog() == true;
 
-    public int? Resolve(GroupConflict conflict)
+    public RuleChoice? Resolve(GroupConflict conflict)
     {
         var dialog = new GroupReviewWindow(conflict) { Owner = owner };
-        return dialog.ShowDialog() == true ? dialog.Choices.SelectedIndex : null;
+        return dialog.ShowDialog() == true ? dialog.Selection : null;
     }
 
     public string? AskName(string title, string initial, string? message, bool group = false)
