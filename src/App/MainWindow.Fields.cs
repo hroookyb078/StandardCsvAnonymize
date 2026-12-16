@@ -10,7 +10,14 @@ public partial class MainWindow
 
     private void FitWorkPage(object sender, SizeChangedEventArgs e)
     {
-        Folders.Width = Math.Clamp(e.NewSize.Width - 764, 160, 202);
+        // Limit the splitter without overwriting the user's preferred width on resize.
+        Folders.MaxWidth = Math.Max(168, e.NewSize.Width - FolderSplitter.Width - 704);
+    }
+
+    private void FitDocument(object sender, SizeChangedEventArgs e)
+    {
+        // Reserve room for four filters and the sample selector in a narrow window.
+        EditorColumn.Width = new GridLength(Math.Clamp(e.NewSize.Width - 464, 240, 276));
     }
 
     private void FitFilters(object sender, SizeChangedEventArgs e)
@@ -20,6 +27,7 @@ public partial class MainWindow
         Grid.SetColumn(Filters, wrap ? 0 : 2);
         Grid.SetColumnSpan(Filters, wrap ? 4 : 1);
         Filters.HorizontalAlignment = HorizontalAlignment.Right;
+        OnlyPending.Margin = new Thickness(wrap ? 0 : 8, 0, 0, 0);
         Filters.Margin = new Thickness(0, wrap ? 3 : 0, 0, 0);
         bool compact = e.NewSize.Width < 570;
         DirectLabel.Text = compact ? " 直接　" : " 直接識別子　";
@@ -41,7 +49,7 @@ public partial class MainWindow
         Approve.Visibility = Show(_work.Candidates > 0);
         ApplyLayout.IsEnabled = Layouts.SelectedItem != null;
         LayoutHint.Visibility = Show(Layouts.SelectedItem == null);
-        LayoutHint.Text = Layouts.IsEnabled ? "レイアウトを選択" : "保存済みレイアウトなし";
+        LayoutHint.Text = Layouts.IsEnabled ? "選択してください" : "保存なし";
         Welcome.Visibility = Show(!_work.Loaded);
         UpdateGroupActions();
         FirstSample.IsEnabled = PreviousSample.IsEnabled = _work.SampleNumber > 1;

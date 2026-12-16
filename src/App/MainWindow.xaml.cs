@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using StandardCsvAnonymize.Core;
 using StandardCsvAnonymize.Infrastructure;
 using Microsoft.Win32;
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
         _dialogs = dialogs ?? new Dialogs(this, () => _library.Layouts);
         InitializeComponent();
         Folders.Dialogs = _dialogs;
+        Folders.Browse.Click += ChooseFolder;
         Folders.Report += message => Status.Text = message;
         Folders.FileRequested += path => Open(path, _settings.InputEncoding, Folders.Root?.Item?.FullPath);
         Folders.FolderRequested += OpenFolder;
@@ -63,6 +65,15 @@ public partial class MainWindow : Window
         LibraryPanel.DeleteRequested += DeleteLayout;
         LibraryPanel.RefreshRequested += RefreshLibrary;
         LibraryPanel.ImportRequested += ImportLayout;
+        DictionaryPanel.SelectionRequested += name => Groups.SelectedValue = name;
+        DictionaryPanel.NewGroup.Click += CreateGroup;
+        DictionaryPanel.WorkButton.Click += (_, _) => WorkTab.IsChecked = true;
+        DictionaryPanel.CopyButton.Click += CopyGroup;
+        DictionaryPanel.RenameButton.Click += CopyGroup;
+        DictionaryPanel.DeleteButton.Click += DeleteGroup;
+        DictionaryPanel.RemoveEntry.Click += RemoveGroupEntry;
+        DictionaryPanel.ImportButton.Click += ImportGroup;
+        DictionaryPanel.ExportButton.Click += ExportGroup;
         OptionsPanel.SaveRequested += SavePreferences;
         OptionsPanel.ImportRequested += ImportPersonalItems;
         OptionsPanel.ExportRequested += ExportPersonalItems;
@@ -86,7 +97,7 @@ public partial class MainWindow : Window
         {
             await LoadLibrary();
             await PopulateGroups();
-        });
+        }, loading: true);
     }
 
     private static string Explain(Exception ex) => ex switch
@@ -112,7 +123,7 @@ public partial class MainWindow : Window
         Confirm("保存していない列設定があります。変更を破棄して続けますか？");
 
     private async Task Execute(string stage,
-        Func<IProgress<ProgressInfo>, CancellationToken, Task> operation, bool cancellable = false)
+        Func<IProgress<ProgressInfo>, CancellationToken, Task> operation, bool cancellable = false, bool loading = false)
     {
         if (_operation != null) return;
         using var source = new CancellationTokenSource();
@@ -121,11 +132,30 @@ public partial class MainWindow : Window
         Counts.Text = "";
         Progress.IsIndeterminate = true;
         Progress.Value = 0;
-        Shell.IsEnabled = false;
+        var previousFocus = Shell.IsKeyboardFocusWithin ? Keyboard.FocusedElement as UIElement : null;
+        Shell.IsHitTestVisible = false;
+        if (!loading) Shell.IsEnabled = false;
+        Shade.Visibility = Show(!loading);
+        // Short reads should not flash a modal card or repaint all the controls as disabled.
+        ProgressCard.Visibility = Show(!loading);
+        DispatcherTimer? delay = null;
+        if (loading)
+        {
+            delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            delay.Tick += (sender, _) =>
+            {
+                ((DispatcherTimer)sender!).Stop();
+                if (_operation != source || (cancellable && Cancel.Visibility != Visibility.Visible)) return;
+                ProgressCard.Visibility = Visibility.Visible;
+                if (Cancel.IsVisible) Cancel.Focus();
+            };
+            delay.Start();
+        }
         Busy.Visibility = Visibility.Visible;
+        if (loading) Busy.Focus();
         Cancel.Visibility = Show(cancellable);
         Cancel.IsEnabled = true;
-        if (cancellable) Cancel.Focus();
+        if (cancellable && !loading) Cancel.Focus();
         var progress = new Progress<ProgressInfo>(value =>
         {
             if (_operation != source || source.IsCancellationRequested) return;
@@ -142,10 +172,14 @@ public partial class MainWindow : Window
         catch (Exception ex) { Warn(Explain(ex)); }
         finally
         {
+            delay?.Stop();
             _operation = null;
             Busy.Visibility = Visibility.Collapsed;
             Shell.IsEnabled = true;
+            Shell.IsHitTestVisible = true;
             RefreshActions();
+            if (loading && previousFocus is { IsVisible: true, IsEnabled: true, Focusable: true })
+                previousFocus.Focus();
         }
     }
 
@@ -173,10 +207,12 @@ public partial class MainWindow : Window
         if (_operation != null)
         {
             if (e.Key == Key.Escape) Abort(null, null);
+            e.Handled = !Cancel.IsKeyboardFocused || e.Key is not (Key.Space or Key.Enter);
             return;
         }
         if (e.Key == Key.F1) Help(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O) OpenCsv(sender, e);
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.O) ChooseFolder(sender, e);
         else if (WorkTab.IsChecked == true && _work.Loaded && Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (e.Key)
@@ -199,11 +235,21 @@ public partial class MainWindow : Window
         if (!_started) return;
         WorkPage.Visibility = Show(WorkTab.IsChecked == true);
         LibraryPanel.Visibility = Show(LibraryTab.IsChecked == true);
+        DictionaryPanel.Visibility = Show(DictionaryTab.IsChecked == true);
         OptionsPanel.Visibility = Show(SettingsTab.IsChecked == true);
+    }
+
+    private void ShowOpenMenu(object sender, RoutedEventArgs e)
+    {
+        if (_operation != null) return;
+        var menu = OpenAnother.ContextMenu!;
+        menu.PlacementTarget = OpenAnother;
+        menu.IsOpen = true;
     }
 
     private void ChooseFolder(object sender, RoutedEventArgs e)
     {
+        if (_operation != null) return;
         if (_dialogs.ChooseFolder() is { } path) OpenFolder(path);
     }
 
@@ -211,11 +257,13 @@ public partial class MainWindow : Window
         await Execute("フォルダを読み込み中", async (_, token) =>
         {
             await Folders.OpenFolder(path, token);
+            WorkTab.IsChecked = true;
             Status.Text = "フォルダ名で展開・折りたたみ、CSV ファイル名で開きます。右クリックで場所の確認やパスのコピーができます。";
-        }, true);
+        }, cancellable: true, loading: true);
 
     private void OpenCsv(object sender, RoutedEventArgs e)
     {
+        if (_operation != null) return;
         var dialog = new OpenFileDialog { Title = "ヘッダー付き CSV を開く", Filter = "CSV ファイル (*.csv)|*.csv", AddToRecent = false };
         if (_dialogs.Choose(dialog) is { } path) Open(path, _settings.InputEncoding);
     }
@@ -239,6 +287,7 @@ public partial class MainWindow : Window
 
     private async void Open(string path, CsvEncoding code, string? folderRoot = null)
     {
+        if (_operation != null) return;
         if (!string.Equals(Path.GetExtension(path), ".csv", StringComparison.OrdinalIgnoreCase))
         {
             Warn("拡張子が .csv のファイルを選択してください。");
@@ -275,9 +324,13 @@ public partial class MainWindow : Window
             OutputLine.SelectedValue = _settings.OutputEnding;
             WorkTab.IsChecked = true;
             Cancel.Visibility = Visibility.Collapsed;
-            var groupStatus = exact == null && !unavailable ? await TryGroup() : null;
+            ProgressCard.Visibility = Visibility.Collapsed;
+            // Refresh both the filename and the displayed rows before asking about a dictionary.
             ResetFields();
             RenderLibrary(matches.Length == 1 ? matches[0].Id : null);
+            var beforeGroup = _work.Fields;
+            var groupStatus = exact == null && !unavailable ? await TryGroup() : null;
+            if (_work.Fields != beforeGroup) BuildTable();
             Status.Text = matches.Length switch
             {
                 0 => "各列に処理を設定してください。保存済みレイアウトを選び、テンプレートとして適用することもできます。",
@@ -289,12 +342,12 @@ public partial class MainWindow : Window
             if (data.Rows == 0) Status.Text += "　ヘッダーのみの CSV です。データ行はありません。";
             if (unavailable) Status.Text = "レイアウト保存先を参照できません。列はすべて未設定です。アプリ設定を確認してください。";
             if (_library.Unreadable > 0) Status.Text += $"　読み込めない設定が {_library.Unreadable} 件あります。";
-        }, true);
+        }, cancellable: true, loading: true);
     }
 
     private void CloseCsv(object sender, RoutedEventArgs e)
     {
-        if (!CanDiscard()) return;
+        if (_operation != null || !CanDiscard()) return;
         _work.Close();
         ResetFields();
         RenderLibrary();

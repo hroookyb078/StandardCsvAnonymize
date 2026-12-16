@@ -214,7 +214,7 @@ public partial class OptionsPage : UserControl
 
     private void Browse(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "レイアウトとグループの保存先を選択", InitialDirectory = Folder.Text, AddToRecent = false };
+        var dialog = new OpenFolderDialog { Title = "レイアウトと辞書の保存先を選択", InitialDirectory = Folder.Text, AddToRecent = false };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) Folder.Text = dialog.FolderName;
     }
 

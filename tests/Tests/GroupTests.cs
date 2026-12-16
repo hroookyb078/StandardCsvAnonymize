@@ -145,6 +145,93 @@ public sealed class GroupTests : FileTests
     }
 
     [Fact]
+    public void ExistingDictionaryIsReadableWithoutMigrationAndOnlyExplicitWritesAlterIt()
+    {
+        const string old = """
+            {"schemaVersion":1,"name":"既存","savedAt":"2026-01-10T01:02:03+00:00","entries":[
+              {"header":"会員ID","method":"HmacSha256","parameters":{}},
+              {"header":"カナ","method":"FixedValue","parameters":{"value":"ﾃｽﾄ"}},
+              {"header":"区分","method":"Keep","parameters":{}}
+            ]}
+            """;
+        var store = new GroupStore(Folder);
+        string path = FileAt("既存.group.json");
+        File.WriteAllText(path, old);
+        var loaded = store.Read(Assert.Single(store.Names()));
+        Assert.Equal("ﾃｽﾄ", loaded.Entries[1].Parameters.Value);
+        Assert.Equal(1, loaded.Match(["区分", "会員ID"]).Kept);
+        var copied = store.Copy(loaded, "別名", rename: false);
+        var renamed = store.Copy(copied, "改名", rename: true);
+        Assert.False(File.Exists(FileAt("別名.group.json")));
+        Assert.Equal(loaded.Entries, store.Read("改名").Entries);
+        store.Delete(renamed);
+        Assert.Equal("既存", Assert.Single(store.Names()));
+        Assert.Equal(old, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void CopyRenameDeleteAndExportAreProtectedFromStaleOrConflictingSources()
+    {
+        var store = new GroupStore(Folder);
+        var first = Example();
+        store.Save(first);
+        var next = first.Merge([Setting("新しい列")], NoConflict)!;
+        store.Save(next, first);
+        var path = FileAt("export.json");
+        Assert.Throws<UserError>(() => store.Copy(first, "別名", false));
+        Assert.Throws<UserError>(() => store.Copy(first, "別名", true));
+        Assert.Throws<UserError>(() => store.Delete(first));
+        Assert.Throws<UserError>(() => store.Export(first, new(path), false));
+        Assert.False(File.Exists(path));
+        Assert.Throws<UserError>(() => store.Copy(next, "../unsafe", true));
+        var copy = store.Copy(next, "他の辞書", false);
+        Assert.Throws<UserError>(() => store.Copy(next, copy.Name, true));
+        Assert.Throws<UserError>(() => store.Copy(next, next.Name, true));
+        Assert.Equal(next.Entries, store.Read(next.Name).Entries);
+        Assert.Equal(copy.SavedAt, store.Read(copy.Name).SavedAt);
+        Assert.Equal(2, store.Names().Length);
+    }
+
+    [Fact]
+    public void SharedDictionaryRoundTripsWithoutPathsOrSecretsAndRejectsUntrustedProperties()
+    {
+        var store = new GroupStore(Folder);
+        var original = Example();
+        store.Save(original);
+        string path = FileAt("shared.json");
+        store.Export(original, new(path), false);
+        string shared = File.ReadAllText(path);
+        Assert.DoesNotContain(Folder, shared, StringComparison.OrdinalIgnoreCase);
+        using var json = JsonDocument.Parse(shared);
+        Assert.Empty(json.RootElement.GetProperty("entries")[2].GetProperty("parameters").EnumerateObject());
+        Assert.Equal(original.Entries, GroupStore.Import(path).Entries);
+        Assert.Throws<UserError>(() => store.Export(original, new(path), false));
+        File.WriteAllText(path, shared.Insert(1, "\"secretKey\":\"example\","));
+        Assert.Throws<UserError>(() => GroupStore.Import(path));
+        File.WriteAllText(path, shared.Replace("共通設定", "../invalid"));
+        Assert.Throws<UserError>(() => GroupStore.Import(path));
+        Assert.Single(store.Names());
+    }
+
+    [Theory]
+    [InlineData("setting.json")]
+    [InlineData("settings.json")]
+    [InlineData("personal-items.json")]
+    [InlineData("unrelated.LAYOUT.json")]
+    [InlineData("unrelated.gROup.json")]
+    [InlineData("input.csv")]
+    public void DictionaryExportNeverReplacesProtectedFiles(string name)
+    {
+        var store = new GroupStore(Folder);
+        var group = Example();
+        store.Save(group);
+        var path = FileAt(name);
+        File.WriteAllText(path, "untouched");
+        Assert.Throws<UserError>(() => store.Export(group, new(path), true));
+        Assert.Equal("untouched", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void ExistingLockFilesAreNeverDeletedOrReused()
     {
         string groupLock = FileAt(".standardcsv-group.lock");

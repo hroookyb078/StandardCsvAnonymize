@@ -44,9 +44,11 @@ foreach ($rid in $Runtimes) {
         if ($window.Current.ProcessId -ne $process.Id) { throw "Wrong test window" }
         $select = [System.Windows.Automation.SelectionItemPattern]::Pattern
         $value = [System.Windows.Automation.ValuePattern]::Pattern
-        foreach ($id in "OpenFirstFolder", "Groups", "NewGroup") {
+        foreach ($id in "OpenFirstFolder", "Groups", "ReloadGroups") {
             $null = Find-ApplicationElement $window $id
         }
+        (Find-ApplicationElement $window "DictionaryTab").GetCurrentPattern($select).Select()
+        $null = Find-ApplicationElement $window "NewGroup"
         (Find-ApplicationElement $window "SettingsTab").GetCurrentPattern($select).Select()
         $sample = (Find-ApplicationElement $window "Sample").GetCurrentPattern($value).Current.Value
         if ($sample -ne "147") { throw "$rid did not load adjacent setting.json" }
@@ -58,7 +60,7 @@ foreach ($rid in $Runtimes) {
         if ($count -notmatch '^1\s') { throw "$rid did not load adjacent personal-items.json" }
         $null = $process.CloseMainWindow()
         if (-not $process.WaitForExit(12000) -or $process.ExitCode -ne 0) { throw "$rid failed to exit" }
-        "$rid portable EXE passed: group and folder controls, 147 rows, relative layout directory, one caution term"
+        "$rid portable EXE passed: dictionary page and folder controls, 147 rows, relative layout directory, one caution term"
     }
     finally {
         if ($process) {

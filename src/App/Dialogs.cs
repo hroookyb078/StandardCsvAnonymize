@@ -105,7 +105,7 @@ internal sealed class Dialogs(Window owner, Func<Layout[]> layouts) : IDialogs
             }
             catch (UserError ex)
             {
-                MessageBox.Show(window, ex.Message, group ? "グループ名" : "レイアウト名", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(window, ex.Message, group ? "辞書名" : "レイアウト名", MessageBoxButton.OK, MessageBoxImage.Warning);
                 input.Focus();
             }
         };

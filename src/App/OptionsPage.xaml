@@ -53,7 +53,7 @@
                     <StackPanel Margin="22,18">
                         <TextBlock Text="レイアウトの復元" Style="{StaticResource Heading}"/>
                         <CheckBox x:Name="AutoApply" Margin="0,9,0,0" Content="列名と順序が一致するレイアウトが1件だけのとき、自動適用する"/>
-                        <TextBlock Text="レイアウトとマスキンググループの保存先" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="レイアウトとマスキング辞書の保存先" Style="{StaticResource FieldLabel}"/>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="参照…" Margin="10,0,0,0" Click="Browse"/>
                             <TextBox x:Name="Folder" IsReadOnly="True" AutomationProperties.Name="レイアウト保存先"/>
@@ -63,7 +63,7 @@
                         <TextBlock Text="設定ファイルと配布" Style="{StaticResource Heading}"/>
                         <TextBlock x:Name="Location" Style="{StaticResource Note}" Margin="0,6,0,8" TextWrapping="Wrap"/>
                         <TextBlock Text="現在の画面の設定を setting.json と personal-items.json に書き出します。2ファイルを EXE と同じフォルダーに置いて起動してください。" TextWrapping="Wrap"/>
-                        <TextBlock Text="配布先では EXE の隣の Layouts に保存します。元の保存先パス、レイアウト、グループ、CSV、秘密鍵は含まれません。" Style="{StaticResource Note}" Margin="0,6,0,10"/>
+                        <TextBlock Text="配布先では EXE の隣の Layouts に保存します。元の保存先パス、レイアウト、辞書、CSV、秘密鍵は含まれません。" Style="{StaticResource Note}" Margin="0,6,0,10"/>
                         <Button Content="配布用設定を書き出す…" HorizontalAlignment="Left" Click="Distribute"/>
                     </StackPanel>
                 </ScrollViewer>

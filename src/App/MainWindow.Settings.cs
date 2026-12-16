@@ -20,7 +20,7 @@ public partial class MainWindow
             if (!Confirm($"画面上の一覧を読み込んだ {items.Length} 件で置き換えますか？\n「設定を保存」を押すまで保存内容は変わりません。")) return;
             OptionsPanel.ShowNames(items);
             Status.Text = $"{items.Length} 件を読み込みました。内容を確認して「設定を保存」を押してください。";
-        });
+        }, loading: true);
     }
 
     private async void ExportPersonalItems(PersonalTerm[] items)

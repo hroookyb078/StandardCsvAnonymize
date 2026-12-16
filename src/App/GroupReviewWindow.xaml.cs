@@ -18,7 +18,7 @@ public partial class GroupReviewWindow : Window
     public GroupReviewWindow(MaskingGroup group, string[] headers)
     {
         InitializeComponent();
-        Title = "グループを適用";
+        Title = "辞書適用";
         Heading.Text = $"「{group.Name}」を適用しますか？";
         var match = group.Match(headers);
         Message.Text = $"全 {headers.Length:N0} 列のうち {match.Columns:N0} 列が一致します。うち {match.Kept:N0} 列は「保持」です。" +

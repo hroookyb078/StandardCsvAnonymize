@@ -136,7 +136,7 @@ public sealed class FieldView(int index, Assignment setting, string? example, Se
         Origin.New => "新規",
         Origin.Conflict => "重複・競合",
         Origin.Exact => "復元済み",
-        Origin.Group => "グループ",
+        Origin.Group => "辞書",
         Origin.Approved => "承認済み",
         _ => Pending ? "未設定" : "設定済み"
     };
@@ -177,6 +177,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public Preview? Data { get; private set; }
     public FieldView[] Fields { get; private set; } = [];
     public Layout? Active { get; private set; }
+    private string? _savedDictionary;
     public bool Dirty { get; private set; }
     public bool Loaded => Data != null;
     public int Pending => Fields.Count(f => f.Pending);
@@ -195,7 +196,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     }
     public string FileName => Path.GetFileName(Data?.Path) ?? "";
     public string FileDetails => Data == null ? "" :
-        $"{Data.Rows:N0} 行  /  {Fields.Length:N0} 列     {Data.Encoding.Caption()}  ·  {(Data.MixedEndings ? "改行混在" : Data.FirstEnding.Caption())}";
+        $"{Data.Rows:N0} 行 / {Fields.Length:N0} 列　{Data.Encoding.Caption()} · {(Data.MixedEndings ? "改行混在" : Data.FirstEnding.Caption())}";
     public string SampleLabel => $"先頭 {Data?.Sample.Length:N0} 行";
     public string Summary => $"設定済み {Fields.Length - Pending:N0} / {Fields.Length:N0} 列　保持 {Kept:N0} 列";
     public string Remaining => $"未設定 {Pending:N0}";
@@ -207,6 +208,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
         Data = preview;
         SampleNumber = SampleCount > 0 ? 1 : 0;
         Active = exact;
+        _savedDictionary = null;
         Dirty = false;
         Rebuild(exact == null ? Mapping.Empty(preview.Headers) : Mapping.Apply(exact, preview.Headers));
     }
@@ -217,6 +219,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
         SampleNumber = 0;
         Fields = [];
         Active = null;
+        _savedDictionary = null;
         Dirty = false;
         Changed();
     }
@@ -224,6 +227,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public void Apply(Layout layout)
     {
         Active = layout.Matches(Data!.Headers) ? layout : null;
+        _savedDictionary = null;
         Dirty = Active == null;
         Rebuild(Mapping.Apply(layout, Data.Headers));
     }
@@ -237,10 +241,11 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
         Rebuild(plan);
     }
 
-    public void ApplyGroup(Assignment[] plan)
+    public void ApplyGroup(Assignment[] plan, string dictionaryName)
     {
         if (plan.SequenceEqual(Plan())) return;
         Dirty |= Active != null || Fields.Any(f => f.Setting.Rule.Method != Method.Unset);
+        _savedDictionary = Dirty ? null : dictionaryName;
         Rebuild(plan);
     }
 
@@ -249,8 +254,28 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
         if (Active != null || !Dirty || Pending != 0) return;
         var rules = group.Entries.ToDictionary(e => e.Header, e => e.ToRule(), StringComparer.Ordinal);
         if (Fields.Any(f => !rules.TryGetValue(f.Setting.Header, out var rule) || rule != f.Setting.Rule)) return;
+        _savedDictionary = group.Name;
         Dirty = false;
         Changed();
+    }
+
+    internal void DictionaryRenamed(string oldName, string newName)
+    {
+        if (_savedDictionary == oldName) _savedDictionary = newName;
+    }
+
+    // Preserve the open rules, but prompt before discarding them if their backing file is removed.
+    internal void DictionaryRemoved(string name, string? header = null)
+    {
+        if (_savedDictionary != name || (header != null && !Fields.Any(f => f.Setting.Header == header))) return;
+        _savedDictionary = null;
+        Dirty = true;
+        Changed();
+    }
+
+    internal void LibraryFolderChanged()
+    {
+        if (Active != null || _savedDictionary != null) Attach(null);
     }
 
     public void Approve()
@@ -261,6 +286,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
 
     public void Attach(Layout? layout)
     {
+        _savedDictionary = null;
         Active = layout;
         Dirty = layout == null;
         Changed();

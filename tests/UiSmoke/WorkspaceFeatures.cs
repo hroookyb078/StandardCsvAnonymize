@@ -29,12 +29,18 @@ internal static partial class Program
         w.WorkTab.IsChecked = true;
         Click(w.CloseFile);
         dialogs.Name = "取引先共有用";
-        Click(w.NewGroup);
+        w.DictionaryTab.IsChecked = true;
+        await render("dictionary-start");
+        Check(w.DictionaryPanel.IsVisible && !w.WorkPage.IsVisible && w.DictionaryPanel.NewGroup.IsVisible, "Dictionary management");
+        Click(w.DictionaryPanel.NewGroup);
         await render();
         var files = new GroupStore(layoutFolder);
         Check(w.CurrentGroup?.Name == dialogs.Name && files.Read(dialogs.Name).Entries.Length == 0,
             "Explicitly create empty group before opening a CSV");
 
+        await render("dictionary-empty");
+        Click(w.DictionaryPanel.WorkButton);
+        await render();
         var folder = Directory.CreateDirectory(Path.Combine(root, "営業データ")).FullName;
         var child = Directory.CreateDirectory(Path.Combine(folder, "受注一覧")).FullName;
         var a = Path.Combine(child, "注文.csv");
@@ -87,9 +93,7 @@ internal static partial class Program
             vm.Fields.Select(f => f.OrangeMark).SequenceEqual([false, true, false, true, false]), "Four marks and colors");
         w.OnlyPersonal.IsChecked = true;
         Check((string)w.OnlyPersonal.Content == "候補" && w.Fields.Items.Count == 4, "Candidate filter");
-        w.Width = 960;
-        w.Height = 610;
-        await render("folder-small");
+        await VerifySplitter(w, render);
         Check(w.Search.ActualWidth >= 90 && w.Layouts.ActualWidth >= 90, "Narrow document controls");
         Check(w.Fields.Columns[1].ActualWidth >= 50 && w.Fields.Columns[2].ActualWidth >= 62 &&
             w.OnlyKept.IsVisible && w.Filters.ActualWidth <= w.Fields.ActualWidth, "Narrow column labels and filters");
@@ -176,12 +180,26 @@ internal static partial class Program
         Check(vm.Ready && vm.Fields[1].Setting.Rule.Method == Method.Blank && dialogs.GroupPrompts == prompts + 1,
             "Offer selected group when there is no auto layout");
         var before = vm.Plan();
-        Click(w.OpenAnotherFolder);
+        Click(w.OpenAnother);
+        Check(w.OpenAnother.ContextMenu!.IsOpen && w.OpenAnother.ContextMenu.PlacementTarget == w.OpenAnother, "Open icon menu");
+        OpenFromMenu(w, folder: true);
         await render();
         Check(vm.Plan().SequenceEqual(before), "Folder selection preserves CSV");
+        var activeRoot = w.Folders.Root;
+        dialogs.CancelChooser = true;
+        Click(w.Folders.Browse);
+        OpenFromMenu(w);
+        Check(w.Folders.Root == activeRoot && vm.Plan().SequenceEqual(before), "Cancelling either picker preserves the document and folder");
+        dialogs.CancelChooser = false;
+        dialogs.Path = child;
+        Click(w.Folders.Browse);
+        await render();
+        Check(w.Folders.Root?.Item?.FullPath == child && vm.Plan().SequenceEqual(before), "Change folders from pane icon");
         Click(w.Folders.Refresh);
         await render();
         Click(w.Folders.ClosePane);
+        await render();
+        Check(!w.FolderSplitter.IsVisible && w.FolderColumn.ActualWidth == 0, "Closed pane reclaims all space");
         Check(!w.Folders.IsVisible && w.Folders.Root == null && vm.Ready, "Close folder without closing CSV");
 
         var review = new GroupReviewWindow(w.CurrentGroup!, vm.Data!.Headers);
@@ -189,7 +207,7 @@ internal static partial class Program
         Check(review.Choices.Items.Count == 3 && review.Message.Text.Contains("2 列は「保持」"), "Review shows kept count");
         review.Close();
         var resolve = new GroupReviewWindow(new GroupConflict("氏名",
-            [new("変更前　グループの設定", new(Method.Keep, new())), new("変更後　CSV 2 列目", new(Method.Blank, new()))]));
+            [new("変更前　辞書の設定", new(Method.Keep, new())), new("変更後　CSV 2 列目", new(Method.Blank, new()))]));
         await ShowReview(resolve, "group-conflict", render);
         Check(!resolve.Accept.IsEnabled && resolve.Choices.SelectedIndex < 0, "No implicit conflict choice");
         resolve.Choices.SelectedIndex = 1;
@@ -198,7 +216,7 @@ internal static partial class Program
 
         dialogs.Path = Path.Combine(folder, "項目のみ.csv");
         File.WriteAllText(dialogs.Path, "商品区分\n");
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await render();
         Check(vm.SampleNumber == 0 && !w.FirstSample.IsEnabled && !w.LastSample.IsEnabled && w.SaveNew.IsEnabled &&
             !w.Run.IsEnabled && dialogs.GroupPrompts == prompts + 1, "No rows or matches; allow completely unset layout");
@@ -213,7 +231,7 @@ internal static partial class Program
         var modified = selected.Merge([new("注文ID", new(Method.Blank, new()), Origin.Manual)], _ => 1)!;
         files.Save(modified, selected);
         dialogs.Path = b;
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await render();
         Check(w.CurrentGroup == null && vm.Pending == 3 && w.Status.Text.Contains("選択し直して"), "Stale group protection");
         Click(w.ReloadGroups);
@@ -221,6 +239,8 @@ internal static partial class Program
         w.Groups.SelectedValue = modified.Name;
         await render();
         Check(w.CurrentGroup?.Entries.SequenceEqual(modified.Entries) == true && vm.Pending == 3, "Explicitly reload changed file");
+        await VerifyLoad(w, vm, dialogs, root, render);
+        await VerifyDictionaryPage(w, vm, dialogs, files, root, render);
         var reopened = new MainWindow(root, dialogs)
         {
             ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,

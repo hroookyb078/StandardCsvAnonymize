@@ -34,7 +34,7 @@ public partial class MainWindow
     {
         Status.Text = "レイアウト一覧を更新しました。";
         await LoadLibrary();
-    });
+    }, loading: true);
 
     private void LayoutSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -158,7 +158,7 @@ public partial class MainWindow
             await Task.Run(() => store.Save(layout));
             Status.Text = "設定をインポートしました。処理方法とパラメーターを確認してください。";
             await LoadLibrary(layout.Id);
-        });
+        }, loading: true);
     }
 
     private async void SavePreferences(Preferences value)
@@ -176,7 +176,7 @@ public partial class MainWindow
                 return items;
             });
             bool changedFolder = value.LayoutFolder != _settings.LayoutFolder;
-            if (changedFolder && _work.Active != null) _work.Attach(null);
+            if (changedFolder) _work.LibraryFolderChanged();
             _settings = value;
             _work.ConfigureNames(value.PersonalItems);
             if (filterChanges) BuildTable((Fields.SelectedItem as FieldView)?.Number);

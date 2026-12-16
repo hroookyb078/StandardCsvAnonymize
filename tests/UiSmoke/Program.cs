@@ -19,18 +19,25 @@ internal static partial class Program
         public bool Accept { get; set; } = true;
         public string LastQuestion { get; private set; } = "";
         public string LastNotification { get; private set; } = "";
-        public string? Choose(FileDialog dialog) => Path;
-        public string? ChooseFolder() => Path;
+        public bool CancelChooser { get; set; }
+        public string? Choose(FileDialog dialog)
+        {
+            Check(!dialog.AddToRecent, "Do not add paths to Windows recent files");
+            return CancelChooser ? null : Path;
+        }
+        public string? ChooseFolder() => CancelChooser ? null : Path;
         public FolderEntry? InExplorer { get; private set; }
         public string? Copied { get; private set; }
         public void ShowInExplorer(FolderEntry entry) => InExplorer = entry;
         public void CopyPath(string path) => Copied = path;
         public string? AskName(string title, string initial, string? message, bool group = false) => Name;
         public int GroupPrompts { get; private set; }
+        public Func<string[]>? DisplayedHeaders { get; set; }
         public int Conflicts { get; private set; }
         public int? Choice { get; set; } = 1;
         public bool ApplyGroup(MaskingGroup group, string[] headers)
         {
+            Check(DisplayedHeaders!().SequenceEqual(headers), "The current CSV is displayed before a dictionary prompt");
             GroupPrompts++;
             return Accept;
         }
@@ -83,6 +90,16 @@ internal static partial class Program
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    private static void OpenFromMenu(MainWindow w, bool folder = false)
+    {
+        var menu = w.OpenAnother.ContextMenu!;
+        Check(menu.Items.Count == 2 && w.OpenAnother.Content is System.Windows.Shapes.Path, "Single icon opens CSV or folder");
+        if (menu.IsOpen) menu.IsOpen = false;
+        var choice = (MenuItem)menu.Items[folder ? 1 : 0];
+        Check(choice.InputGestureText == (folder ? "Ctrl+Shift+O" : "Ctrl+O"), "Open menu keyboard hint");
+        choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    }
+
     private static async Task Verify(string root, string? pictures)
     {
         var options = Preferences.Default with { LayoutFolder = Path.Combine(root, "layouts") };
@@ -107,6 +124,7 @@ internal static partial class Program
             Left = -12000, Top = -12000, Width = 1240, Height = 820
         };
         var vm = (Workspace)w.DataContext;
+        dialogs.DisplayedHeaders = () => w.Fields.Items.Cast<FieldView>().Select(f => f.Setting.Header).ToArray();
         w.Show();
 
         async Task Render(string? name = null, Window? window = null)
@@ -129,27 +147,32 @@ internal static partial class Program
 
         await Render("welcome");
         Check(OptionsPage.Notices().Contains(".NET Foundation"), "Embedded licenses");
-        Check(w.Welcome.IsVisible, "Welcome");
+        Check(w.Welcome.IsVisible && w.OpenFirst.ActualHeight == w.OpenFirstFolder.ActualHeight, "Welcome has equally sized buttons");
         Click(w.HelpButton);
         var help = w.Guide ?? throw new InvalidOperationException("No help window");
         help.Top = help.Left = -12000;
         help.ShowInTaskbar = false;
         await Render("guide", help);
-        Check(help.IsVisible && help.Topics.Items.Count == 6, "Dedicated guide");
+        Check(help.IsVisible && help.Topics.Items.Count == 7, "Dedicated guide");
         var contents = string.Join(" ", HelpWindow.Pages.Select(p =>
             p.Name + p.Title + p.Lead + p.Description + p.Emphasis + string.Join(" ", p.Sections.Select(i => i.Title + i.Body))));
         Check(!new[] { "職員番号", "人事", "給与", "M候補", "M設定済" }.Any(contents.Contains) &&
-            contents.Contains("社員番号") && contents.Contains("マスキンググループ"), "Guide examples for businesses");
+            contents.Contains("社員番号") && contents.Contains("マスキング辞書") && !contents.Contains("マスキンググループ"), "Guide examples for businesses");
         help.Topics.SelectedIndex = 2;
         await Render("cautions", help);
         Check(help.Reader.DataContext is HelpWindow.Topic { Sections.Length: 6 } page &&
             page.Emphasis!.Contains("データ全体の匿名化") && page.Sections[^1].Body.Contains("外部委託先"), "Cautions");
+        help.Topics.SelectedItem = "免責事項";
+        await Render("disclaimer", help);
+        Check(help.Reader.DataContext is HelpWindow.Topic disclaimer && disclaimer.Description.Contains("保証しません") &&
+            disclaimer.Lead.Contains("必ず目視") && disclaimer.Sections.Any(i => i.Body.Contains("組み合わせ")), "Disclaimer and visual checks");
         Click(w.HelpButton);
         Check(ReferenceEquals(w.Guide, help), "Reuse help window");
         help.Close();
         Check(w.Guide == null, "Help closed");
         Click(w.OpenFirst);
         await Render("empty");
+        CheckWorkspaceLayout(w);
         Check(w.Fields.Items.Count == 10 && !w.Run.IsEnabled, "New header");
         w.Layouts.SelectedIndex = 0;
         Click(w.ApplyLayout);
@@ -158,6 +181,7 @@ internal static partial class Program
         w.Width = 960;
         w.Height = 610;
         await Render("candidate-small");
+        CheckWorkspaceLayout(w);
         Check(w.Search.ActualWidth >= 90, "Minimum size search with confirmation");
         w.Width = 1240;
         w.Height = 820;
@@ -230,7 +254,7 @@ internal static partial class Program
         Check(!w.Run.IsEnabled && vm.Pending == 1, "Unset");
         File.WriteAllText(path, string.Join(',', headers) + "\n" + data);
         dialogs.Path = path;
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render("restored");
         Check(w.Run.IsEnabled && vm.Ready && vm.Active?.Id == template.Id, "Restored exact layout");
         w.MaskedTab.IsChecked = true;
@@ -266,7 +290,7 @@ internal static partial class Program
         Check(library.List.Items.Count == 3, "Deleted");
         w.WorkTab.IsChecked = true;
         dialogs.Path = path;
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render();
         Check(vm.Active == null && vm.Pending == 9 && w.Layouts.SelectedIndex == -1, "Multiple exact layouts require choice");
         w.Layouts.SelectedValue = template.Id;
@@ -274,7 +298,7 @@ internal static partial class Program
         Check(vm.Active?.Id == template.Id && w.Run.IsEnabled, "Select exact layout");
         var otherInstance = new LayoutStore(options.LayoutFolder);
         otherInstance.Delete(template);
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render();
         Check(vm.Active?.Name == "共有設定", "Refresh changed layouts on open");
         Click(w.Unapply);
@@ -363,7 +387,7 @@ internal static partial class Program
         w.Height = 610;
         dialogs.Path = path;
         w.WorkTab.IsChecked = true;
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render();
         Check(vm.Active == null && vm.Pending == 9 && w.ApplyLayout.IsEnabled, "No automatic application");
         Click(w.ApplyLayout);
@@ -373,7 +397,7 @@ internal static partial class Program
         await Render("encoding");
         Check(w.InputCode.Text == "CP932 (Shift_JIS)" && w.OutputCode.Text == w.InputCode.Text, "Encoding label");
         File.WriteAllText(path, string.Join(',', headers) + "\n" + string.Join("\n", Enumerable.Repeat(data, 50)));
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render();
         Click(w.ApplyLayout);
         w.CompareTab.IsChecked = true;
@@ -399,7 +423,7 @@ internal static partial class Program
         w.FieldsTab.IsChecked = true;
         string wide = string.Join(",", Enumerable.Range(1, Layout.MaxColumns));
         File.WriteAllText(path, wide + "\n" + wide);
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render();
         w.OriginalTab.IsChecked = true;
         await Render();
@@ -422,7 +446,7 @@ internal static partial class Program
         var demo = Path.Combine(root, "demo.csv");
         File.WriteAllText(demo, "職員番号,生年月日,住所,給料月額,電話,所属,事業所\n001,2024-02-29,三重県四日市市諏訪町,\"356,780円\",090-1234-5678,営業部,本所");
         dialogs.Path = demo;
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render("advanced");
         Check(vm.Fields[6].CandidateMark == "▲" && vm.Fields[1].CandidateMark == "●" && vm.Fields[1].OrangeMark, "Sensitive and indirect");
         w.Fields.SelectedIndex = 1;
@@ -489,7 +513,7 @@ internal static partial class Program
             .Any(f => File.ReadAllText(f).Contains(originalKey)), "Key not serialized");
         dialogs.Path = Path.Combine(root, "second.csv");
         File.WriteAllText(dialogs.Path, "社員番号\n001");
-        Click(w.OpenAnother);
+        OpenFromMenu(w);
         await Render();
         w.Editor.Methods.SelectedValue = Method.HmacSha256;
         Check(w.Editor.Secret.Text == originalKey && w.Editor.After.Text == hash, "Reuse key across files");

@@ -16,7 +16,7 @@
             </Grid.RowDefinitions>
             <Border Background="White" BorderBrush="{StaticResource Outline}" BorderThickness="0,0,0,1" Padding="12,5">
                 <DockPanel LastChildFill="False">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,36,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
                         <Border CornerRadius="9" Background="{StaticResource Accent}" Width="36" Height="36">
                             <Path Stroke="White" StrokeThickness="1.7" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
                                   Data="M1,2 H21 V18 H1 Z M1,7 H21 M7,7 V18 M11,11 H17 M11,14 H17"/>
@@ -25,42 +25,59 @@
                     </StackPanel>
                     <RadioButton x:Name="WorkTab" Style="{StaticResource Switch}" Content="CSV 処理" IsChecked="True" Checked="Navigate"/>
                     <RadioButton x:Name="LibraryTab" Style="{StaticResource Switch}" Content="レイアウト管理" Checked="Navigate"/>
-                    <RadioButton x:Name="SettingsTab" Style="{StaticResource Switch}" Content="設定" Checked="Navigate"/>
+                    <RadioButton x:Name="DictionaryTab" Style="{StaticResource Switch}" Content="マスキング辞書" Checked="Navigate"/>
+                    <ComboBox x:Name="Groups" Width="190" Margin="6,0,0,0" SelectedValuePath="Value"
+                              SelectionChanged="SelectGroup" AutomationProperties.Name="マスキング辞書を選択"/>
+                    <Button x:Name="ReloadGroups" Click="RefreshGroups" Style="{StaticResource Quiet}" Margin="3,0"
+                            ToolTip="辞書一覧を再読み込み" AutomationProperties.Name="辞書一覧を再読み込み">
+                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round"
+                              Data="M15,7 A7,7 0 1 0 14,12 M15,1 V7 H9"/>
+                    </Button>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" x:Name="HelpButton" Content="ヘルプ  F1" Click="Help"/>
+                    <RadioButton DockPanel.Dock="Right" x:Name="SettingsTab" Style="{StaticResource Switch}" Content="設定" Checked="Navigate"/>
                 </DockPanel>
             </Border>
             <Grid x:Name="WorkPage" Grid.Row="1" SizeChanged="FitWorkPage" Margin="10,7">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition/>
-                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="FolderColumn" Width="202">
+                        <ColumnDefinition.Style>
+                            <Style TargetType="ColumnDefinition">
+                                <Setter Property="MinWidth" Value="168"/>
+                                <Setter Property="MaxWidth" Value="{Binding MaxWidth, ElementName=Folders}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=Folders}" Value="Collapsed">
+                                        <Setter Property="MinWidth" Value="0"/>
+                                        <Setter Property="MaxWidth" Value="0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ColumnDefinition.Style>
+                    </ColumnDefinition>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.ColumnSpan="2" Style="{StaticResource Surface}" Padding="9,4" Margin="0,0,0,6">
-                    <DockPanel>
-                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.55" StrokeLineJoin="Round"
-                              VerticalAlignment="Center" Data="M1,6 L10,1 L19,6 L10,11 Z M1,10 L10,15 L19,10 M1,14 L10,19 L19,14"/>
-                        <TextBlock Text="マスキンググループ" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,10,0"/>
-                        <Button DockPanel.Dock="Right" Content="グループを保存" x:Name="SaveGroup" Click="SaveGroupClick"
-                                Margin="6,0,0,0" ToolTip="この CSV の確定済みの項目を、選択したグループに追加・更新します"/>
-                        <Button DockPanel.Dock="Right" Content="グループを適用" x:Name="ApplyGroup" Click="ApplyGroupClick"
-                                Margin="6,0,0,0" ToolTip="同名のヘッダーに対してグループの設定を適用します"/>
-                        <ComboBox x:Name="Groups" Width="218" SelectedValuePath="Value" SelectionChanged="SelectGroup"
-                                  AutomationProperties.Name="グループ選択" ToolTip="複数の CSV で共有するグループを選択します"/>
-                        <Button x:Name="NewGroup" Content="新規作成" Click="CreateGroup" Margin="6,0,0,0" ToolTip="名前を付けてグループを作成します"/>
-                        <Button x:Name="ReloadGroups" Click="RefreshGroups" Style="{StaticResource Quiet}" Margin="4,0"
-                                ToolTip="グループ一覧を再読み込み" AutomationProperties.Name="グループ一覧を再読み込み">
-                            <Path Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round"
-                                  Data="M15,7 A7,7 0 1 0 14,12 M15,1 V7 H9"/>
-                        </Button>
-                        <TextBlock x:Name="GroupInfo" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="3,0,0,0"/>
-                    </DockPanel>
-                </Border>
-                <local:FolderExplorer x:Name="Folders" Grid.Row="1" Width="202" Visibility="Collapsed" Margin="0,0,6,0"/>
-                <Grid x:Name="Welcome" Grid.Row="1" Grid.Column="1">
+                <local:FolderExplorer x:Name="Folders" Visibility="Collapsed"/>
+                <GridSplitter x:Name="FolderSplitter" Grid.Column="1" Width="8" HorizontalAlignment="Stretch"
+                              ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" KeyboardIncrement="12"
+                              Visibility="{Binding Visibility, ElementName=Folders}" Cursor="SizeWE" Background="Transparent"
+                              ToolTip="ドラッグまたは左右キーで幅を調整" AutomationProperties.Name="フォルダパネルの幅を調整">
+                    <GridSplitter.Template>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="{TemplateBinding Background}">
+                                <Border x:Name="Grip" Width="3" Height="52" CornerRadius="1.5" Background="#A7BAC7"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Grip" Property="Background" Value="#1774E6"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </GridSplitter.Template>
+                </GridSplitter>
+                <Grid x:Name="Welcome" Grid.Column="2">
                     <Grid.RowDefinitions>
                         <RowDefinition/>
                         <RowDefinition Height="Auto"/>
@@ -83,8 +100,8 @@
                                 </Viewbox>
                                 <TextBlock Text="CSV をここにドロップ" FontSize="25" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                                 <TextBlock Text="ヘッダー付き・カンマ区切り  /  UTF-8・CP932 (Shift_JIS)" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,8,0,20" FontSize="14"/>
-                                <Button x:Name="OpenFirst" Style="{StaticResource Primary}" Content="CSV を開く    Ctrl+O" Click="OpenCsv" Padding="28,10" Width="200" HorizontalAlignment="Center"/>
-                                <Button x:Name="OpenFirstFolder" AutomationProperties.Name="フォルダを開く" Click="ChooseFolder" Width="200" Margin="0,8,0,0" Padding="12,7" HorizontalAlignment="Center">
+                                <Button x:Name="OpenFirst" Style="{StaticResource Primary}" Content="CSV を開く    Ctrl+O" Click="OpenCsv" Padding="12,7" Width="200" Height="42" HorizontalAlignment="Center"/>
+                                <Button x:Name="OpenFirstFolder" AutomationProperties.Name="フォルダを開く" Click="ChooseFolder" Width="200" Height="42" Margin="0,8,0,0" Padding="12,7" HorizontalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path Stroke="{StaticResource Accent}" StrokeLineJoin="Round" VerticalAlignment="Center" StrokeThickness="1.5"
                                               Data="M0,1 H6 L8,3 H16 V13 H0 Z M0,5 H16" Margin="0,0,9,0"/>
@@ -115,7 +132,7 @@
                         </Border>
                     </UniformGrid>
                 </Grid>
-                <Grid x:Name="Document" Grid.Row="1" Grid.Column="1" Visibility="{Binding Loaded, Converter={StaticResource BoolVisibility}}">
+                <Grid x:Name="Document" Grid.Column="2" SizeChanged="FitDocument" Visibility="{Binding Loaded, Converter={StaticResource BoolVisibility}}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -124,40 +141,73 @@
                     </Grid.RowDefinitions>
                     <Border Style="{StaticResource Surface}" Padding="8,5">
                         <DockPanel>
-                            <Button x:Name="OpenAnotherFolder" Click="ChooseFolder" Content="フォルダを開く" Padding="9,5" Margin="0,0,6,0"/>
-                            <Button x:Name="OpenAnother" Content="開く" Click="OpenCsv" ToolTip="別の CSV を開く (Ctrl+O)" Margin="0,0,12,0"/>
-                            <Button DockPanel.Dock="Right" x:Name="CloseFile" Content="閉じる" Click="CloseCsv" Style="{StaticResource Quiet}" Margin="8,0,0,0"/>
-                            <Button DockPanel.Dock="Right" Content="再読込" Click="ReloadCsv" ToolTip="指定した文字コードで開き直します"/>
-                            <ComboBox DockPanel.Dock="Right" x:Name="InputCode" SelectedValuePath="Value" Width="182" Margin="6,0,8,0" AutomationProperties.Name="再読込の文字コード"/>
-                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Note}" Text="入力" Margin="16,0,0,0"/>
+                            <Button x:Name="OpenAnother" Click="ShowOpenMenu" Padding="9,5" Margin="0,0,10,0"
+                                    ToolTip="CSV またはフォルダを開く" AutomationProperties.Name="CSV またはフォルダを開く">
+                                <Button.ContextMenu>
+                                    <ContextMenu Placement="Bottom">
+                                        <MenuItem Header="CSV を開く…" Click="OpenCsv" InputGestureText="Ctrl+O"/>
+                                        <MenuItem Header="フォルダを開く…" Click="ChooseFolder" InputGestureText="Ctrl+Shift+O"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <Path Stroke="{StaticResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"
+                                      Data="M1,15 V2 H7 L9,4 H17 V8 M1,15 H17 L20,8 H4 Z M25,7 L29,11 L33,7"/>
+                            </Button>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Note}" Text="入力" Margin="8,0,0,0"/>
+                                <ComboBox x:Name="InputCode" SelectedValuePath="Value" Width="156" Margin="6,0,0,0" AutomationProperties.Name="再読込の文字コード"/>
+                                <Button x:Name="ReloadFile" Content="再読込" Click="ReloadCsv" Margin="6,0,0,0" Padding="9,5" ToolTip="指定した文字コードで開き直します"/>
+                                <Button x:Name="ApplyGroup" Content="辞書適用" Click="ApplyGroupClick" Margin="6,0,0,0" Padding="9,5"
+                                        ToolTip="選択中の辞書から同名のヘッダーに設定を適用します" ToolTipService.ShowOnDisabled="True"/>
+                                <Button x:Name="SaveGroup" Content="辞書更新" Click="SaveGroupClick" Margin="6,0,0,0" Padding="9,5"
+                                        ToolTip="現在の CSV の確定済みの項目を、選択中の辞書に追加・更新します" ToolTipService.ShowOnDisabled="True"/>
+                                <Button x:Name="CloseFile" Content="閉じる" Click="CloseCsv" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
+                            </StackPanel>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" ToolTip="{Binding Data.Path}"/>
                                 <TextBlock Text="{Binding FileDetails}" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileDetails}"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
-                    <DockPanel Grid.Row="1" Margin="0,6">
-                        <RadioButton x:Name="FieldsTab" Content="項目設定" Style="{StaticResource Switch}" IsChecked="True" Checked="SwitchPreview"/>
-                        <RadioButton x:Name="OriginalTab" Content="元データ" Style="{StaticResource Switch}" Padding="9,5" Checked="SwitchPreview"/>
-                        <RadioButton x:Name="MaskedTab" Content="変換後" Style="{StaticResource Switch}" Padding="9,5" Checked="SwitchPreview"/>
-                        <RadioButton x:Name="CompareTab" Content="比較" Style="{StaticResource Switch}" Padding="9,5" Checked="SwitchPreview"/>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="適用" x:Name="ApplyLayout" Click="UseLayout" Margin="6,0,0,0"/>
-                            <Button Content="適用解除" x:Name="Unapply" Click="DetachLayout" Margin="6,0,0,0" ToolTip="元の設定を残して全列を未設定に戻す"/>
-                            <Button Content="新規保存" x:Name="SaveNew" Click="NewLayout" Margin="6,0,0,0" ToolTip="現在のルールを新しいレイアウトとして保存 (Ctrl+S)"/>
-                            <Button Content="更新" x:Name="Update" Click="UpdateLayout" Margin="6,0,0,0"/>
+                    <Grid Grid.Row="1" Margin="0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="FieldsTab" Content="項目設定" Style="{StaticResource Switch}" Padding="9,5" IsChecked="True" Checked="SwitchPreview"/>
+                            <RadioButton x:Name="OriginalTab" Content="元データ" Style="{StaticResource Switch}" Padding="9,5" Checked="SwitchPreview"/>
+                            <RadioButton x:Name="MaskedTab" Content="変換後" Style="{StaticResource Switch}" Padding="9,5" Checked="SwitchPreview"/>
+                            <RadioButton x:Name="CompareTab" Content="比較" Style="{StaticResource Switch}" Padding="9,5" Checked="SwitchPreview"/>
                         </StackPanel>
-                        <Grid MaxWidth="316" Margin="6,0,0,0">
-                            <ComboBox x:Name="Layouts" SelectedValuePath="Layout.Id"
-                                      SelectionChanged="LayoutSelected" AutomationProperties.Name="復元または流用するレイアウト"/>
-                            <TextBlock x:Name="LayoutHint" Style="{StaticResource Note}" Text="レイアウトを選択"
-                                       IsHitTestVisible="False" Margin="12,0,30,0"/>
+                        <Grid Grid.Column="1" x:Name="LayoutSpace" Margin="8,0,0,0">
+                            <DockPanel MaxWidth="386" Width="{Binding ActualWidth, ElementName=LayoutSpace}" HorizontalAlignment="Right">
+                                <TextBlock x:Name="LayoutLabel" Text="レイアウト" Style="{StaticResource Note}" Margin="0,0,6,0"/>
+                                <Grid>
+                                    <ComboBox x:Name="Layouts" SelectedValuePath="Layout.Id"
+                                              SelectionChanged="LayoutSelected" AutomationProperties.Name="復元または流用するレイアウト"/>
+                                    <TextBlock x:Name="LayoutHint" Style="{StaticResource Note}" Text="選択してください"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Margin="10,0,27,0"/>
+                                </Grid>
+                            </DockPanel>
                         </Grid>
-                    </DockPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <StackPanel.Resources>
+                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Setter Property="Padding" Value="10,5"/>
+                                    <Setter Property="Margin" Value="6,0,0,0"/>
+                                </Style>
+                            </StackPanel.Resources>
+                            <Button Content="適用" x:Name="ApplyLayout" Click="UseLayout"/>
+                            <Button Content="適用解除" x:Name="Unapply" Click="DetachLayout" ToolTip="元の設定を残して全列を未設定に戻す"/>
+                            <Button Content="新規保存" x:Name="SaveNew" Click="NewLayout" ToolTip="現在のルールを新しいレイアウトとして保存 (Ctrl+S)"/>
+                            <Button Content="更新" x:Name="Update" Click="UpdateLayout"/>
+                        </StackPanel>
+                    </Grid>
                     <Grid Grid.Row="2" x:Name="FieldsPanel">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition/>
-                            <ColumnDefinition Width="276"/>
+                            <ColumnDefinition x:Name="EditorColumn" Width="276"/>
                         </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Surface}" Padding="0,0,0,6">
                             <DockPanel>
@@ -176,6 +226,7 @@
                                                   Checked="Filter" Unchecked="Filter" ToolTip="未設定・競合・承認待ち"/>
                                         <CheckBox MinWidth="0" x:Name="OnlyPersonal" Content="候補" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter" ToolTip="個人情報の候補。マスキング設定済みも含む"/>
                                         <CheckBox MinWidth="0" x:Name="OnlyMasked" Content="マスキング" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
+                                        <CheckBox MinWidth="0" x:Name="OnlyKept" Content="保持" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
                                         <Border Background="{StaticResource Canvas}" CornerRadius="5" Margin="8,0,0,0" Padding="1">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <StackPanel.Resources>
@@ -203,7 +254,6 @@
                                                 </Button>
                                             </StackPanel>
                                         </Border>
-                                        <CheckBox MinWidth="0" x:Name="OnlyKept" Content="保持" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
                                     </StackPanel>
                                     <Button Grid.Column="3" x:Name="Approve" Content="{Binding ApproveText}" Style="{StaticResource Primary}"
                                             ToolTip="レイアウトから流用した承認待ちの列をすべて承認します" Margin="5,0,0,0" Padding="7,3" Click="ApproveCandidates"/>
@@ -345,14 +395,16 @@
                 </Grid>
             </Grid>
             <local:LibraryPage Grid.Row="1" x:Name="LibraryPanel" Margin="20,15" Visibility="Collapsed"/>
+            <local:DictionaryPage Grid.Row="1" x:Name="DictionaryPanel" Margin="20,15" Visibility="Collapsed"/>
             <local:OptionsPage Grid.Row="1" x:Name="OptionsPanel" Margin="20,15" Visibility="Collapsed"/>
             <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Outline}" BorderThickness="0,1,0,0" Padding="12,4">
                 <TextBlock x:Name="Status" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite"
                            Text="データはこの PC 内で処理されます。元の CSV は変更しません。"/>
             </Border>
         </Grid>
-        <Grid x:Name="Busy" Background="#700E2032" Visibility="Collapsed">
-            <Border Style="{StaticResource Surface}" Width="420" Padding="24" VerticalAlignment="Center">
+        <Grid x:Name="Busy" Background="Transparent" Visibility="Collapsed" Focusable="True" KeyboardNavigation.TabNavigation="Cycle">
+            <Border x:Name="Shade" Background="#700E2032"/>
+            <Border x:Name="ProgressCard" Style="{StaticResource Surface}" Width="420" Padding="24" VerticalAlignment="Center">
                 <StackPanel>
                     <TextBlock x:Name="Stage" Style="{StaticResource Heading}"/>
                     <ProgressBar x:Name="Progress" Height="10" Foreground="{StaticResource Accent}" Margin="0,20,0,10"/>

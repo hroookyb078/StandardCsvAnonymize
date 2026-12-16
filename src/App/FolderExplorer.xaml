@@ -3,17 +3,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Border Style="{StaticResource Surface}" Padding="0,0,0,5">
         <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="10,3,4,3">
-                <Button DockPanel.Dock="Right" x:Name="ClosePane" Style="{StaticResource Quiet}" Click="HidePane"
-                        ToolTip="フォルダビューを閉じる" AutomationProperties.Name="フォルダビューを閉じる">
-                    <Path Stroke="{StaticResource Muted}" StrokeThickness="1.6" Data="M1,1 L13,13 M1,13 L13,1"/>
-                </Button>
-                <Button DockPanel.Dock="Right" x:Name="Refresh" Style="{StaticResource Quiet}" Click="Reload"
-                        ToolTip="フォルダを再読み込み" AutomationProperties.Name="フォルダを再読み込み">
-                    <Path Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round" Data="M15,7 A7,7 0 1 0 14,12 M15,1 V7 H9"/>
-                </Button>
+            <Grid DockPanel.Dock="Top" Margin="9,3,3,3">
                 <TextBlock Text="フォルダ" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            </DockPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <StackPanel.Resources>
+                        <Style TargetType="Button" BasedOn="{StaticResource Quiet}">
+                            <Setter Property="Width" Value="31"/>
+                            <Setter Property="Padding" Value="4"/>
+                        </Style>
+                    </StackPanel.Resources>
+                    <Button x:Name="Browse" ToolTip="フォルダを開く (Ctrl+Shift+O)" AutomationProperties.Name="フォルダを開く">
+                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.55" StrokeLineJoin="Round"
+                              Data="M1,15 V2 H7 L9,4 H17 V8 M1,15 H17 L20,8 H4 Z"/>
+                    </Button>
+                    <Button x:Name="Refresh" Click="Reload" ToolTip="フォルダを再読み込み" AutomationProperties.Name="フォルダを再読み込み">
+                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round" Data="M15,7 A7,7 0 1 0 14,12 M15,1 V7 H9"/>
+                    </Button>
+                    <Button x:Name="ClosePane" Click="HidePane" ToolTip="フォルダビューを閉じる" AutomationProperties.Name="フォルダビューを閉じる">
+                        <Path Stroke="{StaticResource Muted}" StrokeThickness="1.6" Data="M1,1 L13,13 M1,13 L13,1"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
             <Border DockPanel.Dock="Top" Background="{StaticResource Outline}" Height="1" Margin="0,0,0,4"/>
             <TreeView x:Name="Tree" BorderThickness="0" Background="Transparent" Margin="3,0"
                       AutomationProperties.Name="フォルダとファイル" PreviewKeyDown="TreeKey"

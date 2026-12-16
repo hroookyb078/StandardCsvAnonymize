@@ -18,16 +18,16 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
     public void Validate()
     {
         if (SchemaVersion != 1 || SavedAt == default || Entries is not { Length: <= 50000 })
-            throw new UserError("グループのバージョン、日時または項目数が不正です。上限は50,000項目です。");
-        Layout.ValidateName(Name, "グループ");
+            throw new UserError("辞書のバージョン、日時または項目数が不正です。上限は50,000項目です。");
+        Layout.ValidateName(Name, "辞書");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < Entries.Length; i++)
         {
             var entry = Entries[i];
             if (entry == null || !Layout.IsValidHeader(entry.Header) || !seen.Add(entry.Header))
-                throw new UserError($"グループの {i + 1} 項目目のヘッダーが不正または重複しています。");
+                throw new UserError($"辞書の {i + 1} 項目目のヘッダーが不正または重複しています。");
             if (entry.ToRule().Error is { } error)
-                throw new UserError($"グループの {i + 1} 項目目：{error}");
+                throw new UserError($"辞書の {i + 1} 項目目：{error}");
         }
     }
 
@@ -55,7 +55,7 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
             {
                 int? resolution = choose(new(a.Header, [
                     new($"変更前　CSV {i + 1} 列目" + (a.Origin == Origin.Candidate ? "（承認待ち）" : ""), a.Rule),
-                    new("変更後　グループの設定", rule)]));
+                    new("変更後　辞書の設定", rule)]));
                 if (resolution == null) return null;
                 if (resolution == 0) continue;
                 if (resolution != 1) throw new UserError("適用する設定を選択してください。");
@@ -76,7 +76,7 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         {
             bool exists = byHeader.TryGetValue(batch.Key, out int index);
             var options = new List<RuleOption>();
-            if (exists) options.Add(new("変更前　グループの設定", entries[index].ToRule()));
+            if (exists) options.Add(new("変更前　辞書の設定", entries[index].ToRule()));
             foreach (var x in batch)
             {
                 if (x.Item.Rule.Error is { } error) throw new UserError($"{x.Column} 列目：{error}");

@@ -7,7 +7,7 @@
     <Border Background="{StaticResource Canvas}" Padding="20,16">
         <DockPanel>
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                <TextBlock Text="マスキンググループ" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="12"/>
+                <TextBlock Text="マスキング辞書" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="12"/>
                 <TextBlock x:Name="Heading" Style="{StaticResource Heading}" FontSize="19" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,4,0,6"/>
                 <TextBlock x:Name="Message" TextWrapping="Wrap" LineHeight="22"/>
