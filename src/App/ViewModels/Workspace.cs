@@ -65,6 +65,17 @@ public static class Labels
 
     public static string Caption(this MatchMode match) => match == MatchMode.Exact ? "完全一致" : "部分一致";
 
+    public static string Caption(this HeaderMatch match) => match switch
+    {
+        HeaderMatch.Exact => "完全一致",
+        HeaderMatch.Prefix => "前方一致",
+        HeaderMatch.Suffix => "後方一致",
+        HeaderMatch.Contains => "部分一致",
+        _ => "未対応"
+    };
+
+    public static string ConditionLabel(this GroupEntry entry) => $"{entry.Match.Caption()}「{Cell(entry.Header)}」";
+
     public static string Symbol(this PersonalCategory category) => category switch
     {
         PersonalCategory.Direct or PersonalCategory.Indirect => "●", _ => "▲"
@@ -283,11 +294,24 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public void GroupSaved(MaskingGroup group)
     {
         if (Active != null || !Dirty || Pending != 0) return;
-        var rules = group.Entries.ToDictionary(e => e.Header, e => e.ToRule(), StringComparer.Ordinal);
-        if (Fields.Any(f => !rules.TryGetValue(f.Setting.Header, out var rule) || rule != f.Setting.Rule)) return;
+        if (!CanRestore(group)) return;
         _savedDictionary = group.Name;
         Dirty = false;
         Changed();
+    }
+
+    // A different pattern can shadow the one that backed the open CSV. Compare
+    // effective rules, not just the literal names of edited dictionary entries.
+    private bool CanRestore(MaskingGroup group)
+    {
+        var applied = Fields.Where(f => f.Setting.Rule != Rule.Unset).ToArray();
+        var hits = group.Review(applied.Select(f => f.Setting.Header)).Hits;
+        return hits.Count == applied.Length && hits.All(h => applied[h.Column - 1].Setting.Rule == h.Entry.ToRule());
+    }
+
+    internal void DictionaryChanged(MaskingGroup group)
+    {
+        if (_savedDictionary == group.Name && !CanRestore(group)) DictionaryRemoved(group.Name);
     }
 
     internal void DictionaryRenamed(string oldName, string newName)
@@ -296,9 +320,9 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     }
 
     // Preserve the open rules, but prompt before discarding them if their backing file is removed.
-    internal void DictionaryRemoved(string name, string? header = null)
+    internal void DictionaryRemoved(string name)
     {
-        if (_savedDictionary != name || (header != null && !Fields.Any(f => f.Setting.Header == header))) return;
+        if (_savedDictionary != name) return;
         _savedDictionary = null;
         Dirty = true;
         Changed();

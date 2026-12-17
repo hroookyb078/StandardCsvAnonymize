@@ -191,7 +191,7 @@ internal static class JsonFiles
         MaxDepth = 12,
         Converters = { new StrictEnum<Method>(), new StrictEnum<CsvEncoding>(), new StrictEnum<LineEnding>(),
             new StrictEnum<DateUnit>(), new StrictEnum<AddressLevel>(), new StrictEnum<Rounding>(), new StrictEnum<HmacFormat>(),
-            new StrictEnum<PersonalCategory>(), new StrictEnum<MatchMode>() }
+            new StrictEnum<PersonalCategory>(), new StrictEnum<MatchMode>(), new StrictEnum<HeaderMatch>() }
     };
 
     private sealed class StrictEnum<T> : JsonConverter<T> where T : struct, Enum

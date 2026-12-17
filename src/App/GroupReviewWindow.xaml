@@ -68,6 +68,8 @@
                     <DataTemplate>
                         <StackPanel>
                             <TextBlock Text="{Binding Label}" Foreground="{StaticResource Accent}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Condition}" Style="{StaticResource Note}" Margin="0,3,0,0"
+                                       Visibility="{Binding HasCondition, Converter={StaticResource BoolVisibility}}"/>
                             <TextBlock Text="{Binding Method}" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding Details}" Style="{StaticResource Note}" Margin="0,2,0,0"
                                        Visibility="{Binding HasDetails, Converter={StaticResource BoolVisibility}}"/>

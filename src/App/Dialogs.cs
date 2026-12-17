@@ -16,7 +16,7 @@ internal interface IDialogs
     void ShowInExplorer(FolderEntry entry);
     void CopyPath(string path);
     string? AskName(string title, string initial, string? message = null, bool group = false);
-    bool ApplyGroup(MaskingGroup group, string[] headers);
+    bool ApplyGroup(GroupResolution review);
     RuleChoice? Resolve(GroupConflict conflict);
     bool Confirm(string message, string title);
     void Notify(string message, string title, MessageBoxImage icon);
@@ -83,8 +83,8 @@ internal sealed class Dialogs(Window owner, Func<Layout[]> layouts) : IDialogs
     public void Notify(string message, string title, MessageBoxImage icon) =>
         MessageBox.Show(owner, message, title, MessageBoxButton.OK, icon);
 
-    public bool ApplyGroup(MaskingGroup group, string[] headers) =>
-        new GroupReviewWindow(group, headers) { Owner = owner }.ShowDialog() == true;
+    public bool ApplyGroup(GroupResolution review) =>
+        new GroupReviewWindow(review) { Owner = owner }.ShowDialog() == true;
 
     public RuleChoice? Resolve(GroupConflict conflict)
     {

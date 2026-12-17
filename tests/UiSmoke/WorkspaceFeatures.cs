@@ -203,7 +203,7 @@ internal static partial class Program
         Check(!w.FolderSplitter.IsVisible && w.FolderColumn.ActualWidth == 0, "Closed pane reclaims all space");
         Check(!w.Folders.IsVisible && w.Folders.Root == null && vm.Ready, "Close folder without closing CSV");
 
-        var review = new GroupReviewWindow(w.CurrentGroup!, vm.Data!.Headers);
+        var review = new GroupReviewWindow(w.CurrentGroup!.Review(vm.Data!.Headers));
         await ShowReview(review, "group-review", render);
         Check(review.Choices.Items.Count == 3 && review.Message.Text.Contains("2 列は「保持」"), "Review shows kept count");
         review.Close();

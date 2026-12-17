@@ -11,11 +11,14 @@ public partial class RuleEditor : UserControl
     private bool _loading = true;
     private FieldView? _first;
     private Rule _rule = Rule.Unset;
+    private Rule? _originalEntry;
+    internal Rule CurrentRule => _rule;
+    internal string? ValidationError { get; private set; }
     private bool _methodEdited;
     private bool _mixedReasons;
     private int _hmacMaximum;
     internal bool ReasonEdited { get; private set; }
-    private bool ReasonOnly => ReasonEdited && !_methodEdited;
+    private bool ReasonOnly => _originalEntry == null && ReasonEdited && !_methodEdited;
     internal SessionKey Session { get; set; } = null!;
     internal bool KeyChanged => !string.Equals(Secret.Text, Session.Reveal(), StringComparison.OrdinalIgnoreCase);
 
@@ -75,6 +78,35 @@ public partial class RuleEditor : UserControl
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
+    internal void ConfigureForDictionary()
+    {
+        // The dictionary scrolls its entire form. Even a disabled inner
+        // ScrollViewer consumes wheel events over the method and parameters.
+        ParametersScroll.Content = null;
+        EditorRoot.Children.Remove(ParametersScroll);
+        EditorRoot.Children.Add(ContentPanel);
+        IsEnabled = true;
+        ContentPanel.Margin = new Thickness(0);
+        Title.Visibility = OriginText.Visibility = CsvActions.Visibility = Visibility.Collapsed;
+        CsvExample.Visibility = HmacExample.Visibility = KeyDetails.Visibility = Visibility.Collapsed;
+        HmacUsage.Text = "辞書に保存するのは形式と桁数です。秘密鍵は CSV 処理時の共通鍵を使用します。";
+    }
+
+    // Do not copy sample values or the current session key into the controls.
+    internal void EditDictionaryRule(Rule initial, SessionKey session)
+    {
+        _loading = true;
+        _originalEntry = initial;
+        Session = session;
+        HasDraft = false;
+        Methods.SelectedValue = initial.Method;
+        LoadOptions(initial.Method, initial.Parameters);
+        Reason.Text = initial.Reason ?? "";
+        _methodEdited = ReasonEdited = false;
+        _loading = false;
+        ValidateDraft();
+    }
+
     // Refresh the examples without reloading controls or losing the user's uncommitted parameters.
     internal void RefreshSample(int number)
     {
@@ -105,7 +137,7 @@ public partial class RuleEditor : UserControl
         _hmacMaximum = HmacOutput.Maximum(output.Format);
         HmacLength.Text = output.Length.ToString(CultureInfo.InvariantCulture);
         KeyDetails.IsExpanded = false;
-        Secret.Text = method == Method.HmacSha256 ? Session.Reveal() : "";
+        Secret.Text = _originalEntry == null && method == Method.HmacSha256 ? Session.Reveal() : "";
         ValueLabel.Text = method == Method.FixedDate ? "日付（yyyy/MM/dd）" : "固定値";
         Character.Text = p.Character ?? (method == Method.ReplaceDigits ? "0" : "＊");
         Prefix.Text = (p.Prefix ?? 0).ToString();
@@ -125,7 +157,7 @@ public partial class RuleEditor : UserControl
             Method.RoundDate => "西暦の年月日を年初・月初・当日にそろえ、時刻を除きます。判別できないときは出力を中止します。",
             Method.TrimAddress => "先頭の郵便番号と指定範囲より後の部分を削除します。判別できないときは出力を中止します。",
             Method.RoundNumber => "数値ごとに上位の有効桁を残します。例：58歳 → 50歳（上1桁・繰り下げ）。単位や文字は残ります。",
-            _ => "保持する列も明示的に設定してください。"
+            _ => _originalEntry == null ? "保持する列も明示的に設定してください。" : "辞書に登録する処理方法を選択してください。"
         };
     }
 
@@ -199,7 +231,7 @@ public partial class RuleEditor : UserControl
 
     private void ParameterKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && e.OriginalSource is TextBox && e.OriginalSource != Reason && Commit.IsEnabled &&
+        if (_originalEntry == null && e.Key == Key.Enter && e.OriginalSource is TextBox && e.OriginalSource != Reason && Commit.IsEnabled &&
             Keyboard.Modifiers == ModifierKeys.None)
         {
             e.Handled = true;
@@ -242,6 +274,12 @@ public partial class RuleEditor : UserControl
             Method.HmacSha256 => HmacParameters(),
             _ => new Parameters()
         }, string.IsNullOrWhiteSpace(Reason.Text) ? null : Reason.Text);
+        if (_originalEntry != null)
+        {
+            // Preserve optional fields of older rules on a header-only edit.
+            if (!_methodEdited) _rule = _originalEntry with { Reason = _rule.Reason };
+            if (!ReasonEdited) _rule = _rule with { Reason = _originalEntry.Reason };
+        }
         string? error = ReasonOnly && Rule.ValidReason(_rule.Reason) ? null : _rule.Error;
         if (_rule.Reason is { Length: >= 64 } text &&
             (text.Contains(Session.Reveal(), StringComparison.OrdinalIgnoreCase) ||
@@ -249,7 +287,7 @@ public partial class RuleEditor : UserControl
             error = "秘密鍵は理由に保存できません。入力内容を確認してください。";
         After.Text = "—";
         if (error == null && ReasonOnly) After.Text = _first?.After ?? "—";
-        else if (error == null)
+        else if (error == null && _originalEntry == null)
         {
             try
             {
@@ -264,6 +302,7 @@ public partial class RuleEditor : UserControl
                 error = ex.Message;
             }
         }
+        ValidationError = error;
         Commit.IsEnabled = error == null;
         Error.Text = error ?? "未反映です。選択変更で破棄されます。";
         Draft.Visibility = Show(HasDraft || (method != Method.Unset && error != null));

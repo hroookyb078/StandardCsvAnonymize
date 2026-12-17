@@ -395,7 +395,7 @@
                 </Grid>
             </Grid>
             <local:LibraryPage Grid.Row="1" x:Name="LibraryPanel" Margin="20,15" Visibility="Collapsed"/>
-            <local:DictionaryPage Grid.Row="1" x:Name="DictionaryPanel" Margin="20,15" Visibility="Collapsed"/>
+            <local:DictionaryPage Grid.Row="1" x:Name="DictionaryPanel" Margin="12,10" Visibility="Collapsed"/>
             <local:OptionsPage Grid.Row="1" x:Name="OptionsPanel" Margin="20,15" Visibility="Collapsed"/>
             <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Outline}" BorderThickness="0,1,0,0" Padding="12,4">
                 <TextBlock x:Name="Status" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite"

@@ -6,8 +6,10 @@ namespace StandardCsvAnonymize.App;
 
 public partial class GroupReviewWindow : Window
 {
-    private sealed record Summary(string Label, Rule Rule, bool RequiresChoice = false)
+    private sealed record Summary(string Label, Rule Rule, GroupEntry? Entry, bool RequiresChoice = false)
     {
+        public string Condition => Entry?.ConditionLabel() ?? "";
+        public bool HasCondition => Entry != null;
         public string Method => Rule.Method.Caption();
         public string Details => Rule.Describe();
         public bool HasReason => !string.IsNullOrWhiteSpace(Rule.Reason);
@@ -17,19 +19,17 @@ public partial class GroupReviewWindow : Window
     private readonly bool _needsSelection;
     internal RuleChoice? Selection { get; private set; }
 
-    public GroupReviewWindow(MaskingGroup group, string[] headers)
+    public GroupReviewWindow(GroupResolution review)
     {
         InitializeComponent();
         Title = "辞書適用";
-        Heading.Text = $"「{group.Name}」を適用しますか？";
-        var match = group.Match(headers);
-        Message.Text = $"全 {headers.Length:N0} 列のうち {match.Columns:N0} 列が一致します。うち {match.Kept:N0} 列は「保持」です。" +
+        Heading.Text = $"「{review.Name}」を適用しますか？";
+        var match = review.Summary;
+        Message.Text = $"全 {review.Headers.Count:N0} 列のうち {match.Columns:N0} 列が一致します。うち {match.Kept:N0} 列は「保持」です。" +
             (match.Duplicates > 0 ? $" 重複する {match.Duplicates:N0} 列は個別に確認します。" : "");
-        var map = group.Entries.ToDictionary(e => e.Header, StringComparer.Ordinal);
-        Choices.ItemsSource = headers.Select((h, i) => (Header: h, Column: i + 1))
-            .Where(item => map.ContainsKey(item.Header))
-            .Select(item => new Summary($"{item.Column}　{Labels.Cell(item.Header)}", map[item.Header].ToRule())).ToArray();
-        Warning.Text = "「保持」は元の値をそのまま出力します。異なる設定と重複項目は、続けて適用内容を選択します。";
+        Choices.ItemsSource = review.Hits.Select(hit =>
+            new Summary($"{hit.Column}　{Labels.Cell(hit.Header)}", hit.Entry.ToRule(), hit.Entry)).ToArray();
+        Warning.Text = "「保持」は元の値をそのまま出力します。一致した条件と処理を確認してください。既存の設定と異なる場合や同名列がある場合は、続けて選択します。";
         Accept.Content = "適用する";
         Decline.Content = "適用しない";
     }
@@ -41,7 +41,7 @@ public partial class GroupReviewWindow : Window
         Title = "同じヘッダーの設定を選択";
         Heading.Text = Labels.Cell(conflict.Header);
         Message.Text = $"競合 {conflict.Position:N0} / {conflict.Total:N0}　処理方法と理由を確認し、使う設定を選んでください。";
-        Choices.ItemsSource = conflict.Options.Select(o => new Summary(o.Source, o.Rule, true)).ToArray();
+        Choices.ItemsSource = conflict.Options.Select(o => new Summary(o.Source, o.Rule, o.Condition, true)).ToArray();
         Accept.IsEnabled = false;
         Batch.Visibility = Visibility.Visible;
         AllBefore.IsEnabled = conflict.HasPrevious;

@@ -13,12 +13,18 @@ public partial class MainWindow
     internal MaskingGroup? CurrentGroup { get; private set; }
     private bool _listingGroups;
 
+    private void UpdateDictionaryCommands()
+    {
+        DictionaryPanel.NewGroup.IsEnabled = !Editor.HasDraft && !DictionaryPanel.HasDraft;
+        DictionaryPanel.NewGroup.ToolTip = DictionaryPanel.HasDraft ? "編集中の辞書項目を保存または取り消してください。" :
+            Editor.HasDraft ? "CSV 処理で編集中の設定を反映または取り消してください。" :
+            "確定済みの項目から辞書を作成します。確定した列がない場合は空の辞書を作成します。";
+    }
+
     private void UpdateGroupActions()
     {
+        UpdateDictionaryCommands();
         bool canApply = CurrentGroup != null && _work.Loaded && !Editor.HasDraft;
-        DictionaryPanel.NewGroup.IsEnabled = !Editor.HasDraft;
-        DictionaryPanel.NewGroup.ToolTip = Editor.HasDraft ? "CSV 処理で編集中の設定を反映または取り消してください。" :
-            "確定済みの項目から辞書を作成します。確定した列がない場合は空の辞書を作成します。";
         ApplyGroup.IsEnabled = canApply && CurrentGroup!.Entries.Length > 0;
         SaveGroup.IsEnabled = canApply && _work.Fields.Any(f => !f.Pending);
         DictionaryPanel.Display(CurrentGroup);
@@ -60,16 +66,27 @@ public partial class MainWindow
         UpdateGroupActions();
     }
 
-    private async void RefreshGroups(object sender, RoutedEventArgs e) =>
+    private async void RefreshGroups(object sender, RoutedEventArgs e)
+    {
+        if (!DictionaryPanel.MayLeave()) return;
         await Execute("辞書を再読み込み中", async (_, _) =>
         {
             await PopulateGroups(CurrentGroup?.Name);
             Status.Text = "辞書一覧を更新しました。現在の列設定は変更していません。";
         }, loading: true);
+    }
 
     private async void SelectGroup(object sender, SelectionChangedEventArgs e)
     {
         if (_listingGroups || !_started || _operation != null) return;
+        if (!DictionaryPanel.MayLeave())
+        {
+            _listingGroups = true;
+            try { Groups.SelectedValue = CurrentGroup?.Name ?? ""; }
+            finally { _listingGroups = false; }
+            DictionaryPanel.SyncSelection();
+            return;
+        }
         if (Groups.SelectedValue is not string { Length: > 0 } name)
         {
             ClearGroup();
@@ -139,21 +156,45 @@ public partial class MainWindow
         });
     }
 
+    private async void SaveDictionaryEntry(GroupEntry entry)
+    {
+        var panel = DictionaryPanel.EntryEditor;
+        // A fallback must never redirect an open editor to a different file.
+        if (CurrentGroup is not { } group || !ReferenceEquals(panel.Group, group))
+        {
+            panel.Failure("辞書または保存先が変わりました。入力内容を控え、取り消してから辞書を選び直してください。");
+            return;
+        }
+        var original = panel.Original;
+        await Execute("辞書の項目を保存中", async (_, _) =>
+        {
+            var store = GroupFiles;
+            var updated = await _storage.WriteAsync(_settings.LayoutFolder, () =>
+            {
+                var result = group.SaveEntry(entry, original);
+                store.Save(result, group);
+                return result;
+            });
+            CurrentGroup = updated;
+            _work.DictionaryChanged(updated);
+            DictionaryPanel.SelectSaved(updated, entry);
+            Status.Text = $"辞書の項目を{(original == null ? "追加" : "変更")}しました。現在の列設定は変更していません。";
+        }, loading: true);
+        if (panel.HasDraft)
+            panel.Failure("項目は未保存です。入力内容を確認してください。");
+    }
+
     private async void RemoveGroupEntry(object sender, RoutedEventArgs e)
     {
         if (CurrentGroup is not { } group || DictionaryPanel.SelectedEntry is not { } entry ||
-            !Confirm($"辞書「{group.Name}」から「{Labels.Cell(entry.Header)}」の設定を削除しますか？\n" +
+            !Confirm($"辞書「{group.Name}」から{entry.ConditionLabel()}の設定を削除しますか？\n" +
                 "この操作は取り消せません。現在の CSV の列設定は変更しません。", "辞書の項目を削除")) return;
         await Execute("辞書を更新中", async (_, _) =>
         {
             var store = GroupFiles;
-            var updated = group with
-            {
-                Entries = group.Entries.Where(item => item.Header != entry.Header).ToArray(),
-                SavedAt = DateTimeOffset.UtcNow
-            };
+            var updated = group.RemoveEntry(entry);
             await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(updated, group));
-            _work.DictionaryRemoved(group.Name, entry.Header);
+            _work.DictionaryChanged(updated);
             CurrentGroup = updated;
             Status.Text = "辞書から項目を削除しました。現在の列設定は変更していません。";
         });
@@ -209,10 +250,16 @@ public partial class MainWindow
             await _storage.ReadAsync(_settings.LayoutFolder, () => store.CheckCurrent(group));
             var updated = group.Merge(_work.Plan(), _dialogs.Resolve);
             if (updated == null) { Status.Text = "更新を取り消しました。辞書は変更していません。"; return; }
-            if (updated == group) { Status.Text = "追加・変更する項目はありません。"; return; }
+            if (updated == group)
+            {
+                _work.GroupSaved(group);
+                Status.Text = "追加・変更する項目はありません。";
+                return;
+            }
             int added = updated.Entries.Length - group.Entries.Length;
             int changed = group.Entries.Zip(updated.Entries).Count(pair => pair.First != pair.Second);
-            if (!Confirm($"「{group.Name}」に {added} 項目を追加、{changed} 項目を更新します。\n" +
+            if (!Confirm($"「{group.Name}」の完全一致の設定を {added} 項目追加、{changed} 項目更新します。\n" +
+                "前方・後方・部分一致の設定は変更しません。\n" +
                 "保持を含む確定済みの設定を保存します。ヘッダー・固定値・設定の理由に個人情報や秘密鍵がないことを確認しましたか？",
                 "辞書更新")) return;
             await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(updated, group));
@@ -246,11 +293,12 @@ public partial class MainWindow
             return "選択中の辞書が変更されたか、読み込めませんでした。再読み込みして選択し直してください。";
         }
         var headers = _work.Data.Headers;
-        if (group.Entries.Length == 0) return "選択中の辞書は空です。列を設定したら「辞書更新」を押してください。";
-        if (group.Match(headers).Columns == 0) return "辞書に一致するヘッダーがありません。現在の列設定は変更していません。";
-        if (!_dialogs.ApplyGroup(group, headers)) return null;
+        if (group.Entries.Length == 0) return "選択中の辞書は空です。「マスキング辞書」の「項目を追加」か「辞書更新」で登録してください。";
+        var review = await Task.Run(() => group.Review(headers));
+        if (review.Hits.Count == 0) return "辞書に一致するヘッダーがありません。現在の列設定は変更していません。";
+        if (!_dialogs.ApplyGroup(review)) return null;
         var previous = _work.Plan();
-        var result = group.Apply(previous, _dialogs.Resolve);
+        var result = review.Apply(previous, _dialogs.Resolve);
         if (result == null) return "辞書の適用を取り消しました。列設定は変更していません。";
         int applied = previous.Zip(result).Count(pair => pair.First != pair.Second);
         if (applied == 0) return "適用による変更はありません。";

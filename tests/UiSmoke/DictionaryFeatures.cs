@@ -43,6 +43,10 @@ internal static partial class Program
         await render("dictionary-small");
         Check(panel.Entries.Items.Count == 1 && panel.DeleteButton.IsVisible && panel.WorkButton.IsVisible,
             "Filtered entries and management buttons in a narrow window");
+        Check(panel.Entries.Columns[1].ActualWidth >= 78 && panel.Entries.Columns[2].ActualWidth >= 118 &&
+            panel.Entries.Columns.Where(c => c.Visibility == System.Windows.Visibility.Visible)
+                .Sum(c => c.ActualWidth) <= panel.Entries.ActualWidth + 1,
+            "Both the match and method columns stay readable at minimum window size");
         panel.Entries.SelectedIndex = 0;
         Check(panel.SelectedEntry?.Header == "注文ID", "Remove the filtered header, not the first in storage");
         dialogs.Accept = false;

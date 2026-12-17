@@ -1,13 +1,16 @@
+using System.Text.Json.Serialization;
+
 namespace StandardCsvAnonymize.Core;
 
 // No file paths, samples, column positions or session keys belong in a shared group.
-public sealed record GroupEntry(string Header, Method Method, Parameters Parameters, string? Reason = null)
+public sealed record GroupEntry(string Header, Method Method, Parameters Parameters, string? Reason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] HeaderMatch Match = HeaderMatch.Exact)
 {
     public Rule ToRule() => new(Method, Parameters, Reason);
     internal static GroupEntry From(string header, Rule rule) => new(header, rule.Method, rule.Parameters, rule.Reason);
 }
 
-public sealed record RuleOption(string Source, Rule Rule);
+public sealed record RuleOption(string Source, Rule Rule, GroupEntry? Condition = null);
 public sealed record GroupConflict(string Header, RuleOption[] Options, bool HasPrevious = true)
 {
     public bool HasSingleChange => HasPrevious && Options.Length == 2;
@@ -32,28 +35,58 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         if (SchemaVersion != 1 || SavedAt == default || Entries is not { Length: <= 50000 })
             throw new UserError("辞書のバージョン、日時または項目数が不正です。上限は50,000項目です。");
         Layout.ValidateName(Name, "辞書");
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<(HeaderMatch, string)>();
         for (int i = 0; i < Entries.Length; i++)
         {
             var entry = Entries[i];
-            if (entry == null || !Layout.IsValidHeader(entry.Header) || !seen.Add(entry.Header))
-                throw new UserError($"辞書の {i + 1} 項目目のヘッダーが不正または重複しています。");
+            if (entry == null || !Layout.IsValidHeader(entry.Header) || !Enum.IsDefined(entry.Match))
+                throw new UserError($"辞書の {i + 1} 項目目のヘッダーまたは一致方法が不正です。");
+            if (!seen.Add((entry.Match, entry.Header)))
+                throw new UserError($"辞書の {i + 1} 項目目のヘッダーと一致方法が重複しています。");
             if (entry.ToRule().Error is { } error)
                 throw new UserError($"辞書の {i + 1} 項目目：{error}");
         }
     }
 
-    public GroupMatch Match(IEnumerable<string> headers)
+    public GroupResolution Review(IEnumerable<string> headers)
     {
-        var map = Entries.ToDictionary(e => e.Header, StringComparer.Ordinal);
-        var matched = headers.Where(map.ContainsKey).ToArray();
-        int duplicates = matched.GroupBy(h => h, StringComparer.Ordinal).Where(g => g.Count() > 1).Sum(g => g.Count());
-        return new(matched.Length, matched.Count(h => map[h].Method == Method.Keep), duplicates);
+        Validate();
+        return new(this, headers.ToArray());
+    }
+
+    public GroupMatch Match(IEnumerable<string> headers) => Review(headers).Summary;
+
+    public Assignment[]? Apply(IReadOnlyList<Assignment> current, ChooseRule choose) =>
+        Review(current.Select(a => a.Header)).Apply(current, choose);
+
+    private MaskingGroup Updated(GroupEntry[] entries)
+    {
+        if (Entries.SequenceEqual(entries)) return this;
+        var updated = this with { Entries = entries, SavedAt = DateTimeOffset.UtcNow };
+        updated.Validate();
+        return updated;
+    }
+
+    private int IndexOf(GroupEntry original) => Array.IndexOf(Entries, original) is >= 0 and var index
+        ? index : throw new UserError("編集対象が見つかりません。辞書を選び直してください。");
+
+    public MaskingGroup SaveEntry(GroupEntry entry, GroupEntry? original = null)
+    {
+        if (original == null) return Updated([.. Entries, entry]);
+        var entries = Entries.ToArray();
+        entries[IndexOf(original)] = entry;
+        return Updated(entries);
+    }
+
+    public MaskingGroup RemoveEntry(GroupEntry original)
+    {
+        int index = IndexOf(original);
+        return Updated(Entries.Where((_, i) => i != index).ToArray());
     }
 
     // Batch decisions cover this operation only, including earlier individual choices.
     // A new duplicate has no "before", and two different replacements have no single "after".
-    private static int[]? Resolve(List<(int Index, GroupConflict Item)> conflicts, ChooseRule choose)
+    internal static int[]? Resolve(List<(int Index, GroupConflict Item)> conflicts, ChooseRule choose)
     {
         int? all = null;
         var answers = new int[conflicts.Count];
@@ -77,70 +110,51 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         return answers;
     }
 
-    // Return a new plan only after every conflict has been resolved. Cancellation is all-or-nothing.
-    public Assignment[]? Apply(IReadOnlyList<Assignment> current, ChooseRule choose)
-    {
-        Validate();
-        var rules = Entries.ToDictionary(e => e.Header, e => e.ToRule(), StringComparer.Ordinal);
-        var duplicates = current.GroupBy(a => a.Header, StringComparer.Ordinal)
-            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
-        var result = current.ToArray();
-        var conflicts = new List<(int Index, GroupConflict Item)>();
-        for (int i = 0; i < result.Length; i++)
-        {
-            var a = current[i];
-            if (!rules.TryGetValue(a.Header, out var rule) || rule == a.Rule && a.Origin != Origin.Candidate) continue;
-            if (duplicates.Contains(a.Header) || a.Rule != Rule.Unset && a.Rule != rule)
-            {
-                conflicts.Add((i, new(a.Header, [
-                    new($"変更前　CSV {i + 1} 列目" + (a.Origin == Origin.Candidate ? "（承認待ち）" : ""), a.Rule),
-                    new("変更後　辞書の設定", rule)])));
-            }
-            result[i] = new(a.Header, rule, Origin.Group);
-        }
-        if (Resolve(conflicts, choose) is not { } answers) return null;
-        for (int i = 0; i < conflicts.Count; i++)
-            if (answers[i] == 0) result[conflicts[i].Index] = current[conflicts[i].Index];
-        return result;
-    }
-
+    // A change from one CSV is scoped to the literal header. Never change a broad
+    // condition, and do not shadow it with an identical exact match.
     public MaskingGroup? Merge(IReadOnlyList<Assignment> current, ChooseRule choose)
     {
         Validate();
-        var entries = Entries.ToList();
+        var matcher = new GroupMatcher(Entries);
+        var exact = Entries.Select((e, i) => (Entry: e, Index: i)).Where(x => x.Entry.Match == HeaderMatch.Exact)
+            .ToDictionary(x => x.Entry.Header, x => x.Index, StringComparer.Ordinal);
         var conflicts = new List<(int Index, GroupConflict Item)>();
-        var byHeader = Entries.Select((e, i) => (e.Header, i)).ToDictionary(x => x.Header, x => x.i, StringComparer.Ordinal);
+        var changes = new List<(string Header, RuleOption[] Options)>();
         var confirmed = current.Select((a, i) => (Item: a, Column: i + 1))
             .Where(x => x.Item.Origin != Origin.Candidate && x.Item.Rule.Method != Method.Unset);
         foreach (var batch in confirmed.GroupBy(x => x.Item.Header, StringComparer.Ordinal))
         {
-            bool exists = byHeader.TryGetValue(batch.Key, out int index);
+            var existing = matcher.Find(batch.Key);
+            bool isPattern = existing != null && existing.Match != HeaderMatch.Exact;
             var options = new List<RuleOption>();
-            if (exists) options.Add(new("変更前　辞書の設定", entries[index].ToRule()));
+            if (existing != null) options.Add(new("変更前　辞書の設定", existing.ToRule(), existing));
             foreach (var x in batch)
             {
                 if (x.Item.Rule.Error is { } error) throw new UserError($"{x.Column} 列目：{error}");
                 if (options.Any(o => o.Rule == x.Item.Rule)) continue;
-                options.Add(new($"{(exists ? "変更後　" : "")}CSV {x.Column} 列目", x.Item.Rule));
+                string prefix = existing == null ? "" : "変更後　";
+                string note = isPattern ? "（完全一致で追加）" : "";
+                options.Add(new($"{prefix}CSV {x.Column} 列目{note}", x.Item.Rule));
             }
-
-            if (!exists)
-            {
-                index = entries.Count;
-                entries.Add(GroupEntry.From(batch.Key, options[0].Rule));
-            }
-            if (options.Count > 1) conflicts.Add((index, new(batch.Key, options.ToArray(), exists)));
+            if (existing != null && options.Count == 1) continue;
+            var choices = options.ToArray();
+            if (choices.Length > 1)
+                conflicts.Add((changes.Count, new(batch.Key, choices, existing != null)));
+            changes.Add((batch.Key, choices));
         }
         if (Resolve(conflicts, choose) is not { } answers) return null;
-        for (int i = 0; i < conflicts.Count; i++)
+        var selected = new int[changes.Count];
+        for (int i = 0; i < conflicts.Count; i++) selected[conflicts[i].Index] = answers[i];
+        var entries = Entries.ToList();
+        for (int i = 0; i < changes.Count; i++)
         {
-            var (index, item) = conflicts[i];
-            entries[index] = GroupEntry.From(item.Header, item.Options[answers[i]].Rule);
+            var (header, options) = changes[i];
+            var choice = options[selected[i]];
+            if (choice.Condition != null) continue;
+            var entry = GroupEntry.From(header, choice.Rule);
+            if (exact.TryGetValue(header, out int index)) entries[index] = entry;
+            else entries.Add(entry);
         }
-
-        if (Entries.SequenceEqual(entries)) return this;
-        var updated = this with { Entries = entries.ToArray(), SavedAt = DateTimeOffset.UtcNow };
-        updated.Validate();
-        return updated;
+        return Updated(entries.ToArray());
     }
 }

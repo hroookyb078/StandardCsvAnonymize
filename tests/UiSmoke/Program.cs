@@ -36,9 +36,11 @@ internal static partial class Program
         public Func<string[]>? DisplayedHeaders { get; set; }
         public int Conflicts { get; private set; }
         public RuleChoice? Choice { get; set; } = 1;
-        public bool ApplyGroup(MaskingGroup group, string[] headers)
+        public GroupResolution? LastReview { get; private set; }
+        public bool ApplyGroup(GroupResolution review)
         {
-            Check(DisplayedHeaders!().SequenceEqual(headers), "The current CSV is displayed before a dictionary prompt");
+            Check(DisplayedHeaders!().SequenceEqual(review.Headers), "The current CSV is displayed before a dictionary prompt");
+            LastReview = review;
             GroupPrompts++;
             return Accept;
         }
@@ -544,5 +546,6 @@ internal static partial class Program
         catch (ObjectDisposedException) { }
         await VerifyRecoveryAndReasons(root, Render);
         await VerifyHmacOutput(root, Render);
+        await VerifyDictionaryEditing(root, Render);
     }
 }

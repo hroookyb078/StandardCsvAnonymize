@@ -76,6 +76,10 @@ public partial class MainWindow : Window
         DictionaryPanel.CopyButton.Click += CopyGroup;
         DictionaryPanel.RenameButton.Click += CopyGroup;
         DictionaryPanel.DeleteButton.Click += DeleteGroup;
+        DictionaryPanel.Session = _work.Key;
+        DictionaryPanel.ConfirmDiscard = () => Confirm("保存していない辞書項目があります。入力を破棄して続けますか？", "辞書の項目を編集中");
+        DictionaryPanel.EntryEditor.SaveRequested += SaveDictionaryEntry;
+        DictionaryPanel.EntryEditor.DraftChanged += UpdateDictionaryCommands;
         DictionaryPanel.RemoveEntry.Click += RemoveGroupEntry;
         DictionaryPanel.ImportButton.Click += ImportGroup;
         DictionaryPanel.ExportButton.Click += ExportGroup;
@@ -93,7 +97,7 @@ public partial class MainWindow : Window
         await Execute("設定とレイアウトを読み込み中", (_, _) => InitializeSettings(), loading: true);
     }
 
-    private static string Explain(Exception ex) => ex switch
+    internal static string Explain(Exception ex) => ex switch
     {
         UserError error => error.Message,
         StorageException error => error.Message,
@@ -113,8 +117,8 @@ public partial class MainWindow : Window
 
     private bool Confirm(string message, string title = "確認") => _dialogs.Confirm(message, title);
 
-    private bool CanDiscard() => (!_work.Dirty && !Editor.HasDraft) ||
-        Confirm("保存していない列設定があります。変更を破棄して続けますか？");
+    private bool CanDiscard() => ((!_work.Dirty && !Editor.HasDraft) ||
+        Confirm("保存していない列設定があります。変更を破棄して続けますか？")) && DictionaryPanel.MayLeave();
 
     private async Task Execute(string stage,
         Func<IProgress<ProgressInfo>, CancellationToken, Task> operation, bool cancellable = false, bool loading = false)
@@ -206,6 +210,8 @@ public partial class MainWindow : Window
             return;
         }
         if (e.Key == Key.F1) Help(sender, e);
+        else if (DictionaryTab.IsChecked == true && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+            DictionaryPanel.EntryEditor.RequestSave();
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O) OpenCsv(sender, e);
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.O) ChooseFolder(sender, e);
         else if (WorkTab.IsChecked == true && _work.Loaded && Keyboard.Modifiers == ModifierKeys.Control)
@@ -228,6 +234,11 @@ public partial class MainWindow : Window
     private void Navigate(object sender, RoutedEventArgs e)
     {
         if (!_started) return;
+        if (DictionaryTab.IsChecked != true && !DictionaryPanel.MayLeave())
+        {
+            DictionaryTab.IsChecked = true;
+            return;
+        }
         WorkPage.Visibility = Show(WorkTab.IsChecked == true);
         LibraryPanel.Visibility = Show(LibraryTab.IsChecked == true);
         DictionaryPanel.Visibility = Show(DictionaryTab.IsChecked == true);
