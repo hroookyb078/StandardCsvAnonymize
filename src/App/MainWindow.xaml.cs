@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         Editor.Session = _work.Key;
         Closed += (_, _) =>
         {
+            PreviewPanel.ShowDocument(null, [], PreviewMode.Fields, _storage, false);
             Folders.Clear();
             Editor.ClearSecret();
             _work.Dispose();
@@ -216,6 +217,11 @@ public partial class MainWindow : Window
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.O) ChooseFolder(sender, e);
         else if (WorkTab.IsChecked == true && _work.Loaded && Keyboard.Modifiers == ModifierKeys.Control)
         {
+            if (PreviewPanel.IsVisible && PreviewPanel.Shortcut(e.Key))
+            {
+                e.Handled = true;
+                return;
+            }
             switch (e.Key)
             {
                 case Key.S when SaveNew.IsEnabled: NewLayout(sender, e); break;

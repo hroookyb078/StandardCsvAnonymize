@@ -6,8 +6,6 @@ namespace StandardCsvAnonymize.App;
 
 public partial class MainWindow
 {
-    private const int PreviewPageSize = 128;
-
     private void FitWorkPage(object sender, SizeChangedEventArgs e)
     {
         // Limit the splitter without overwriting the user's preferred width on resize.
@@ -71,11 +69,6 @@ public partial class MainWindow
         Search.Clear();
         OnlyPending.IsChecked = OnlyPersonal.IsChecked = OnlyMasked.IsChecked = OnlyKept.IsChecked = false;
         FieldsTab.IsChecked = true;
-        int count = _work.Fields.Length;
-        PreviewRange.ItemsSource = Enumerable.Range(0, (count + PreviewPageSize - 1) / PreviewPageSize)
-            .Select(i => $"{i * PreviewPageSize + 1} ～ {Math.Min((i + 1) * PreviewPageSize, count)} 列目").ToArray();
-        PreviewRange.SelectedIndex = count == 0 ? -1 : 0;
-        PreviewRange.Visibility = Show(count > PreviewPageSize);
         _changing = false;
         BuildTable();
         Editor.RefreshSample(_work.SampleNumber);
@@ -166,16 +159,5 @@ public partial class MainWindow
     private void SwitchPreview(object sender, RoutedEventArgs e)
     {
         if (_started && !_changing) ShowPreview();
-    }
-
-    private void RangeChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_started && !_changing) ShowPreview();
-    }
-
-    public sealed class SampleRow(int number, string[] values, FieldView[] fields, bool masked)
-    {
-        public int Number => number;
-        public string this[int index] => masked ? fields[index].Transform(values[index]) : Labels.Cell(values[index]);
     }
 }

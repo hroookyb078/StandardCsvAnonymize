@@ -1,0 +1,72 @@
+<UserControl x:Class="StandardCsvAnonymize.App.PreviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:StandardCsvAnonymize.App"
+             PreviewKeyDown="Navigate" IsVisibleChanged="VisibilityChanged">
+    <UserControl.Resources>
+        <Style x:Key="NavigateButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="10,7,10,5">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="行番号" Margin="0,0,6,0"/>
+            <TextBox x:Name="RowInput" Width="105" MaxLength="25" MinHeight="30" VerticalContentAlignment="Center" IsUndoEnabled="False"
+                     ToolTip="ヘッダーを除いた行番号を入力（Ctrl+G）" AutomationProperties.Name="移動する行番号"/>
+            <Button x:Name="Go" Content="移動" Click="GoToRow" Margin="5,0,0,0" Style="{StaticResource NavigateButton}"/>
+            <Border Width="1" Background="{StaticResource Outline}" Margin="13,3"/>
+            <TextBlock Style="{StaticResource FieldLabel}" Text="列を検索" Margin="0,0,6,0"/>
+            <TextBox x:Name="HeaderInput" MaxLength="1024" MinWidth="110" Width="158" MinHeight="30"
+                     VerticalContentAlignment="Center" TextChanged="SearchChanged" AutomationProperties.Name="ヘッダー名で列を検索" IsUndoEnabled="False"
+                     ToolTip="ヘッダーの一部を入力（Ctrl+F）。Enter で次、Shift+Enter で前の列へ移動します。"/>
+            <Button x:Name="Previous" Content="前へ" Margin="5,0,0,0" Style="{StaticResource NavigateButton}"
+                    Click="FindHeader" ToolTip="前の一致列（Shift+Enter）"/>
+            <Button x:Name="Next" Content="次へ" Margin="4,0,0,0" Style="{StaticResource NavigateButton}"
+                    Click="FindHeader" ToolTip="次の一致列（Enter）"/>
+            <TextBlock x:Name="Matches" Style="{StaticResource Note}" Foreground="{StaticResource Accent}"
+                       Margin="7,0,0,0" AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource Canvas}" CornerRadius="4" Margin="9,0,9,5" Padding="8,4">
+            <DockPanel>
+                <TextBlock x:Name="Range" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                           VerticalAlignment="Center" ToolTip="表示中の行・列の範囲と総数"/>
+                <TextBlock x:Name="Message" Margin="12,0,0,0" Style="{StaticResource Note}" TextAlignment="Right"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+        </Border>
+        <Grid x:Name="Tables" PreviewMouseWheel="Wheel">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition/>
+                <RowDefinition x:Name="LowerRow" Height="0"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" x:Name="UpperLabel" Text="元データ" Margin="10,0" Height="23" FontWeight="SemiBold"/>
+                <local:PreviewTable x:Name="Table" SizeChanged="TableSizeChanged"/>
+            </DockPanel>
+            <DockPanel Grid.Row="1" x:Name="LowerPanel" Visibility="Collapsed">
+                <TextBlock DockPanel.Dock="Top" Text="変換後" Foreground="{StaticResource Accent}" Margin="10,0" Height="23" FontWeight="SemiBold"/>
+                <local:PreviewTable x:Name="Bottom" SizeChanged="TableSizeChanged" AutomationProperties.Name="変換後の表"/>
+            </DockPanel>
+            <ScrollBar Grid.Column="1" Grid.RowSpan="2" x:Name="Vertical" Orientation="Vertical"
+                       SmallChange="1" ValueChanged="Scrolled" AutomationProperties.Name="表示する行"/>
+            <ScrollBar Grid.Row="2" x:Name="Horizontal" Orientation="Horizontal"
+                       SmallChange="48" ValueChanged="Scrolled" AutomationProperties.Name="表示する列"/>
+            <Border x:Name="Notice" Grid.RowSpan="2" Style="{StaticResource Surface}" Padding="16,9" Margin="12,30,12,0"
+                    MaxWidth="490" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                <DockPanel>
+                    <Button x:Name="Retry" Content="再試行" Style="{StaticResource NavigateButton}" Click="RetryRead"
+                            DockPanel.Dock="Right" Margin="12,0,0,0"/>
+                    <TextBlock x:Name="NoticeText" Style="{StaticResource Note}" Foreground="{StaticResource Alert}"
+                               FontSize="13" AutomationProperties.LiveSetting="Assertive"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

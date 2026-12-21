@@ -355,32 +355,9 @@
                             <local:RuleEditor x:Name="Editor"/>
                         </Border>
                     </Grid>
-                    <Border x:Name="PreviewPanel" Grid.Row="2" Style="{StaticResource Surface}" Padding="0,0,0,5" Visibility="Collapsed">
-                        <DockPanel>
-                            <DockPanel DockPanel.Dock="Top" Margin="8,4">
-                                <ComboBox DockPanel.Dock="Right" x:Name="PreviewRange" Width="185" Margin="8,0,0,0"
-                                          AutomationProperties.Name="表示する列範囲" SelectionChanged="RangeChanged"/>
-                                <TextBlock x:Name="PreviewInfo" Style="{StaticResource Note}"/>
-                            </DockPanel>
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition/>
-                                    <RowDefinition x:Name="LowerRow" Height="0"/>
-                                </Grid.RowDefinitions>
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Top" x:Name="UpperLabel" Text="元データ" Margin="9,2,0,3" FontWeight="SemiBold"/>
-                                    <DataGrid x:Name="PreviewGrid" Style="{StaticResource Table}" SelectionUnit="Cell" AutomationProperties.Name="データプレビュー"
-                                              RowHeight="28" ColumnHeaderHeight="30" FrozenColumnCount="1" CanUserResizeColumns="False"
-                                              ScrollViewer.ScrollChanged="SyncScroll" PreviewMouseWheel="PreviewWheel"/>
-                                </DockPanel>
-                                <DockPanel Grid.Row="1" x:Name="LowerPanel">
-                                    <TextBlock DockPanel.Dock="Top" Text="変換後" Foreground="{StaticResource Accent}" Margin="9,3,0,2" FontWeight="SemiBold"/>
-                                    <DataGrid x:Name="ConvertedGrid" Style="{StaticResource Table}" SelectionUnit="Cell" AutomationProperties.Name="変換後プレビュー"
-                                              RowHeight="28" ColumnHeaderHeight="30" FrozenColumnCount="1" CanUserResizeColumns="False"
-                                              ScrollViewer.ScrollChanged="SyncScroll" PreviewMouseWheel="PreviewWheel"/>
-                                </DockPanel>
-                            </Grid>
-                        </DockPanel>
+                    <Border Grid.Row="2" Style="{StaticResource Surface}" Padding="0,0,0,4"
+                            Visibility="{Binding Visibility, ElementName=PreviewPanel}">
+                        <local:PreviewView x:Name="PreviewPanel" Visibility="Collapsed"/>
                     </Border>
                     <Border Grid.Row="3" Style="{StaticResource Surface}" Margin="0,6,0,0" Padding="8,5">
                         <DockPanel>

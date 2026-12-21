@@ -68,7 +68,10 @@ internal static partial class Program
         {
             try
             {
-                await Verify(folder, args.FirstOrDefault());
+                if (args is ["--measure-preview", "tall" or "wide"])
+                    await MeasurePreview(folder, args[1] == "wide");
+                else
+                    await Verify(folder, args.FirstOrDefault());
                 Console.WriteLine("UI smoke passed.");
                 app.Shutdown(0);
             }
@@ -138,6 +141,12 @@ internal static partial class Program
             while (main.Busy.Visibility == Visibility.Visible) await Task.Delay(25, timeout.Token);
             await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             (window ?? w).UpdateLayout();
+            while (main.PreviewPanel.Loading)
+            {
+                await Task.Delay(5, timeout.Token);
+                await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                (window ?? w).UpdateLayout();
+            }
             if (pictures == null || name == null) return;
             Directory.CreateDirectory(pictures);
             var canvas = (FrameworkElement)(window ?? w).Content;
@@ -150,6 +159,7 @@ internal static partial class Program
             encoder.Save(file);
         }
 
+        await VerifyFullPreview(root, Render);
         await Render("welcome");
         Check(OptionsPage.Notices().Contains(".NET Foundation"), "Embedded licenses");
         Check(w.Welcome.IsVisible && w.OpenFirst.ActualHeight == w.OpenFirstFolder.ActualHeight, "Welcome has equally sized buttons");
@@ -265,7 +275,7 @@ internal static partial class Program
         Check(w.Run.IsEnabled && vm.Ready && vm.Active?.Id == template.Id, "Restored exact layout");
         w.MaskedTab.IsChecked = true;
         await Render("preview");
-        Check(w.PreviewGrid.Items.Count == 1 && ((MainWindow.SampleRow)w.PreviewGrid.Items[0])[4] == "090-****-1111", "Preview");
+        Check(w.PreviewPanel.Position.Total == 1 && w.PreviewPanel.Table.Displayed(1, 4) == "090-****-1111", "Preview");
         w.FieldsTab.IsChecked = true;
         w.Fields.SelectedIndex = 4;
         w.Width = 960;
@@ -411,24 +421,24 @@ internal static partial class Program
         await Render();
         w.CompareTab.IsChecked = true;
         await Render("comparison");
-        var top = MainWindow.Descendant<ScrollViewer>(w.PreviewGrid)!;
-        var bottom = MainWindow.Descendant<ScrollViewer>(w.ConvertedGrid)!;
-        Check(((MainWindow.SampleRow)w.PreviewGrid.Items[0])[4] == "090-0000-1111" &&
-            ((MainWindow.SampleRow)w.ConvertedGrid.Items[0])[4] == "090-****-1111", "Comparison content");
-        top.ScrollToHorizontalOffset(170);
-        top.ScrollToVerticalOffset(12);
+        var view = w.PreviewPanel;
+        Check(view.Table.Displayed(1, 4) == "090-0000-1111" && view.Bottom.Displayed(1, 4) == "090-****-1111",
+            "Comparison content");
+        view.Horizontal.Value = 170;
+        view.Vertical.Value = 12;
         await Render("scrolled");
-        Check(top.HorizontalOffset > 0 && top.HorizontalOffset == bottom.HorizontalOffset &&
-            top.VerticalOffset > 0 && top.VerticalOffset == bottom.VerticalOffset, "Scroll forward");
-        bottom.ScrollToHorizontalOffset(0);
-        bottom.ScrollToVerticalOffset(0);
+        Check(view.Position.First == 13 && view.Position.Left == 170 && view.Table.Displayed(13, -1) == "13" &&
+            view.Bottom.Displayed(13, -1) == "13", "Both panes scroll forward");
+        view.Horizontal.Value = view.Vertical.Value = 0;
         await Render();
-        Check(top.HorizontalOffset == 0 && top.VerticalOffset == 0, "Scroll back");
-        bottom.ScrollToRightEnd();
-        bottom.ScrollToBottom();
+        Check(view.Table.Displayed(1, 0) == view.Bottom.Displayed(1, 0) && view.Position.Left == 0 &&
+            view.Position.First == 1, "Both panes scroll back");
+        view.Horizontal.Value = view.Horizontal.Maximum;
+        view.Vertical.Value = view.Vertical.Maximum;
         await Render();
-        Check(top.VerticalOffset == bottom.VerticalOffset && top.HorizontalOffset == bottom.HorizontalOffset &&
-            top.VerticalOffset > 0 && top.HorizontalOffset > 0, "Last row and column remain aligned");
+        Check(view.Position.Last == 50 && view.Position.EndColumn == 8 &&
+            view.Table.Displayed(50, 8) != null && view.Bottom.Displayed(50, 8) != null,
+            "Last row and column remain aligned");
         w.FieldsTab.IsChecked = true;
         string wide = string.Join(",", Enumerable.Range(1, Layout.MaxColumns));
         File.WriteAllText(path, wide + "\n" + wide);
@@ -436,10 +446,10 @@ internal static partial class Program
         await Render();
         w.OriginalTab.IsChecked = true;
         await Render();
-        Check(w.PreviewGrid.Columns.Count == 129 && w.PreviewRange.Items.Count == 16, "Bounded column creation");
-        w.PreviewRange.SelectedIndex = 15;
+        Check(view.Position.Columns == 2048 && view.Table.Children.Count < 100, "Bounded column creation");
+        view.Shortcut(Key.End);
         await Render("wide");
-        Check(((MainWindow.SampleRow)w.PreviewGrid.Items[0])[2047] == "2048", "Final column accessible");
+        Check(view.Table.Displayed(1, 2047) == "2048", "Final column accessible");
         w.FieldsTab.IsChecked = true;
         w.Fields.SelectAll();
         w.Editor.Methods.SelectedValue = Method.Blank;
@@ -447,7 +457,7 @@ internal static partial class Program
         Check(vm.Ready && vm.Fields.Length == Layout.MaxColumns, "Bulk assignment on wide CSV");
         w.MaskedTab.IsChecked = true;
         await Render();
-        Check(w.PreviewRange.SelectedIndex == 15 && ((MainWindow.SampleRow)w.PreviewGrid.Items[0])[2047] == "（空欄）",
+        Check(view.Position.EndColumn == 2047 && view.Table.Displayed(1, 2047) == "（空欄）",
             "Masked view preserves selected range");
         w.WorkTab.IsChecked = true;
         w.Width = 1240;
@@ -535,7 +545,7 @@ internal static partial class Program
         w.SettingsTab.IsChecked = true;
         optionsPage.Groups.SelectedIndex = 0;
         await Render("options");
-        optionsPage.Sample.Text = "200";
+        optionsPage.Ending.SelectedIndex = (optionsPage.Ending.SelectedIndex + 1) % optionsPage.Ending.Items.Count;
         dialogs.Accept = false;
         w.Close();
         Check(w.IsVisible && dialogs.LastQuestion.Contains("アプリ設定"), "Warn about unsaved options");

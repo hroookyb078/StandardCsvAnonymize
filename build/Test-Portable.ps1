@@ -50,8 +50,8 @@ foreach ($rid in $Runtimes) {
         (Find-ApplicationElement $window "DictionaryTab").GetCurrentPattern($select).Select()
         $null = Find-ApplicationElement $window "NewGroup"
         (Find-ApplicationElement $window "SettingsTab").GetCurrentPattern($select).Select()
-        $sample = (Find-ApplicationElement $window "Sample").GetCurrentPattern($value).Current.Value
-        if ($sample -ne "147") { throw "$rid did not load adjacent setting.json" }
+        $sample = (Find-ApplicationElement $window "SampleNote").Current.Name
+        if ($sample -notmatch "147") { throw "$rid did not load adjacent setting.json" }
         (Find-ApplicationElement $window "LayoutTab").GetCurrentPattern($select).Select()
         $folder = (Find-ApplicationElement $window "Folder").GetCurrentPattern($value).Current.Value
         if ($folder -ne (Join-Path $sandbox "Layouts")) { throw "$rid wrong relative folder" }
@@ -60,7 +60,7 @@ foreach ($rid in $Runtimes) {
         if ($count -notmatch '^1\s') { throw "$rid did not load adjacent personal-items.json" }
         $null = $process.CloseMainWindow()
         if (-not $process.WaitForExit(12000) -or $process.ExitCode -ne 0) { throw "$rid failed to exit" }
-        "$rid portable EXE passed: dictionary page and folder controls, 147 rows, relative layout directory, one caution term"
+        "$rid portable EXE passed: dictionary and folder controls, legacy sample size, relative layout directory, one caution term"
     }
     finally {
         if ($process) {

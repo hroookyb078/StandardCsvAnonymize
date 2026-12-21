@@ -59,6 +59,8 @@ public partial class OptionsPage : UserControl
         AutoApply.IsChecked = settings.AutoApply;
     }
 
+    private int _sampleSize = Preferences.Default.SampleSize;
+
     public void ShowOptions(Preferences settings, SettingsProfile profile, bool temporary = false)
     {
         ShowProfile(profile, temporary);
@@ -66,7 +68,8 @@ public partial class OptionsPage : UserControl
         Output.SelectedValue = settings.OutputEncoding;
         Ending.SelectedValue = settings.OutputEnding;
         Folder.Text = settings.LayoutFolder;
-        Sample.Text = settings.SampleSize.ToString();
+        _sampleSize = settings.SampleSize;
+        SampleNote.Text = $"項目設定の変換例と HMAC の重複確認には先頭から最大 {_sampleSize} 行のサンプルを使います。";
         AutoApply.IsChecked = settings.AutoApply;
         ShowNames(settings.PersonalItems ?? PersonalNames.Defaults);
     }
@@ -230,7 +233,7 @@ public partial class OptionsPage : UserControl
     }
 
     private Preferences Collect() =>
-        new(1, int.TryParse(Sample.Text, out int count) ? count : 0, (CsvEncoding)Input.SelectedValue,
+        new(1, _sampleSize, (CsvEncoding)Input.SelectedValue,
             (CsvEncoding)Output.SelectedValue, (LineEnding)Ending.SelectedValue,
             Folder.Text, AutoApply.IsChecked == true, _items);
 

@@ -6,7 +6,10 @@ using StandardCsvAnonymize.Core;
 namespace StandardCsvAnonymize.Infrastructure;
 
 public sealed record Preview(string Path, CsvEncoding Encoding, LineEnding FirstEnding, bool MixedEndings,
-    string[] Headers, string[][] Sample, long Rows, long Bytes, string Digest);
+    string[] Headers, string[][] Sample, long Rows, long Bytes, string Digest)
+{
+    internal CsvIndex? Index { get; init; }
+}
 
 public sealed record OutputOptions(CsvEncoding Encoding = CsvEncoding.Auto, LineEnding Ending = LineEnding.Auto);
 public sealed record ProgressInfo(string Stage, long Rows, int Percent);
@@ -20,7 +23,7 @@ public static class CsvService
     private static readonly Encoding Cp932 = CodePagesEncodingProvider.Instance.GetEncoding(
         932, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
 
-    private static Encoding GetEncoding(CsvEncoding encoding) => encoding switch
+    internal static Encoding GetEncoding(CsvEncoding encoding) => encoding switch
     {
         CsvEncoding.Utf8 => Utf8,
         CsvEncoding.Utf8Bom => Utf8Bom,
@@ -34,7 +37,7 @@ public static class CsvService
     public static Preview Inspect(string path, CsvEncoding encoding = CsvEncoding.Auto, int sampleSize = 50,
         IProgress<ProgressInfo>? progress = null, CancellationToken token = default)
     {
-        if (sampleSize is < 1 or > 500) throw new UserError("プレビュー行数は 1～500 で指定してください。");
+        if (sampleSize is < 1 or > 500) throw new UserError("項目設定のサンプル件数は 1～500 で指定してください。");
         token.ThrowIfCancellationRequested();
         using var file = Open(path);
         Span<byte> prefix = stackalloc byte[4];
@@ -67,9 +70,8 @@ public static class CsvService
         IProgress<ProgressInfo>? progress, CancellationToken token)
     {
         file.Position = 0;
-        using var sha = SHA256.Create();
-        using var hashing = new CryptoStream(file, sha, CryptoStreamMode.Read, leaveOpen: true);
-        using var text = new StreamReader(hashing, GetEncoding(encoding), false, BufferSize);
+        using var indexing = new IndexingStream(file);
+        using var text = new StreamReader(indexing, GetEncoding(encoding), false, BufferSize);
         var csv = new CsvReader(text, token);
         var headers = csv.ReadHeader();
         string first = csv.Terminator;
@@ -90,8 +92,9 @@ public static class CsvService
             Report(timer, progress, "CSV を検証中", file, rows, 0, 100);
         }
         var ending = first switch { "\r\n" => LineEnding.CrLf, "\n" => LineEnding.Lf, "\r" => LineEnding.Cr, _ => LineEnding.Auto };
+        var (index, digest) = indexing.Complete(rows);
         return new(file.Name, encoding, ending, mixed, headers, sample.ToArray(), rows,
-            file.Length, Convert.ToHexString(sha.Hash!));
+            file.Length, digest) { Index = index };
     }
 
     // Only compare the existing preview, one column at a time. The caller receives column

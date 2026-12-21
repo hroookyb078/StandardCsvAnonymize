@@ -2,6 +2,12 @@ using StandardCsvAnonymize.Infrastructure;
 
 namespace StandardCsvAnonymize.Tests;
 
+// Do not starve simulated blocking calls of thread-pool workers while the
+// million-row and wide-file tests run. Keep all probe deadlines unchanged.
+[CollectionDefinition(nameof(StorageAccessTests), DisableParallelization = true)]
+public sealed class StorageTimingCollection { }
+
+[Collection(nameof(StorageAccessTests))]
 public sealed class StorageAccessTests : FileTests
 {
     // All server, share and drive names are passed only to fake Windows providers.

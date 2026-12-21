@@ -44,7 +44,7 @@ internal static partial class Program
         var w = Show(first, portable);
         await render(null, w);
         Check(first.LastNotification.Contains("接続") && !first.LastNotification.Contains(portable) &&
-            w.OptionsPanel.Sample.Text == "50" && w.OptionsPanel.Folder.Text == local.Defaults.LayoutFolder &&
+            w.OptionsPanel.SampleNote.Text.Contains(" 50 ") && w.OptionsPanel.Folder.Text == local.Defaults.LayoutFolder &&
             w.OptionsPanel.AutoApply.IsChecked == false && w.OptionsPanel.Mode.Text.Contains("一時切替"),
             "Offline portable settings use temporary defaults without leaking the original location");
         w.Close();
@@ -54,7 +54,7 @@ internal static partial class Program
         var second = new TestDialogs { Path = source };
         w = Show(second);
         await render(null, w);
-        Check(second.LastNotification.Contains("既定フォルダー") && w.OptionsPanel.Sample.Text == "12" &&
+        Check(second.LastNotification.Contains("既定フォルダー") && w.OptionsPanel.SampleNote.Text.Contains(" 12 ") &&
             w.OptionsPanel.Folder.Text == local.Defaults.LayoutFolder && w.Layouts.Items.Count == 1 &&
             w.OptionsPanel.AutoApply.IsChecked == false && w.Groups.Items.Count == 2,
             "Offline library retains user settings but switches both lists and disables auto-apply");
@@ -98,13 +98,13 @@ internal static partial class Program
         await render(null, w);
         Check(w.Folders.Root == null && !w.Folders.IsVisible && vm.Data == previous && w.Editor.HasDraft,
             "Clear a disconnected tree on refresh without discarding the document");
-        w.OptionsPanel.Sample.Text = "42";
+        w.OptionsPanel.Ending.SelectedValue = LineEnding.Lf;
         offline = library;
         Click(w.ReloadGroups);
         await render(null, w);
         Check(vm.Loaded && vm.Active == null && vm.Dirty && w.CurrentGroup == null && !w.SaveGroup.IsEnabled &&
             !w.Update.IsEnabled && w.Editor.HasDraft && w.Editor.Reason.Text == "編集中の理由" &&
-            w.OptionsPanel.Sample.Text == "42" && w.OptionsPanel.Folder.Text == local.Defaults.LayoutFolder &&
+            w.OptionsPanel.Ending.SelectedValue is LineEnding.Lf && w.OptionsPanel.Folder.Text == local.Defaults.LayoutFolder &&
             w.OptionsPanel.AutoApply.IsChecked == false && w.Groups.Items.Count == 2 && w.Layouts.Items.Count == 1 &&
             d.LastNotification.Contains("自動適用を停止"), "Mid-session failure detaches stale library but preserves drafts");
         Check(groupJson == File.ReadAllText(Path.Combine(library, d.Name + GroupStore.Extension)) &&
@@ -114,7 +114,7 @@ internal static partial class Program
         offline = null;
         Click(w.OptionsPanel.SaveOptions);
         await render(null, w);
-        Check(w.OptionsPanel.Folder.Text == library && local.Read().SampleSize == 42 &&
+        Check(w.OptionsPanel.Folder.Text == library && local.Read() is { SampleSize: 12, OutputEnding: LineEnding.Lf } &&
             !w.OptionsPanel.Mode.Text.Contains("一時切替") && w.CurrentGroup == null, "Explicit reconnection via settings");
         w.WorkTab.IsChecked = true;
         Click(w.Editor.Commit);
@@ -136,7 +136,7 @@ internal static partial class Program
         var last = new TestDialogs();
         w = Show(last);
         await render(null, w);
-        Check(last.LastNotification.Contains("接続") && w.OptionsPanel.Sample.Text == "50" &&
+        Check(last.LastNotification.Contains("接続") && w.OptionsPanel.SampleNote.Text.Contains(" 50 ") &&
             w.OptionsPanel.AutoApply.IsChecked == false, "Unavailable user profile also uses defaults");
         w.Close();
 
@@ -173,7 +173,7 @@ internal static partial class Program
             await render(null, window);
             Check(dialogs.Notifications.Count == 2 && dialogs.Notifications[0].Contains("接続状態を確認できません") &&
                 dialogs.Notifications[1].Contains("一覧を空") && window.Layouts.Items.Count == 0 &&
-                window.CurrentGroup == null && window.Shell.IsEnabled && window.OptionsPanel.Sample.Text == "50",
+                window.CurrentGroup == null && window.Shell.IsEnabled && window.OptionsPanel.SampleNote.Text.Contains(" 50 "),
                 "Unavailable local fallback has no recursive retry and leaves a usable application");
         }
         finally
@@ -183,7 +183,7 @@ internal static partial class Program
             await render(null, window);
             window.Close();
         }
-        Check(dialogs.Notifications.Count == 2 && window.OptionsPanel.Sample.Text == "50",
+        Check(dialogs.Notifications.Count == 2 && window.OptionsPanel.SampleNote.Text.Contains(" 50 "),
             "Late native status cannot overwrite fallback settings");
     }
 }

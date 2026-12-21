@@ -20,16 +20,12 @@
                     <StackPanel Margin="22,18">
                         <TextBlock Text="CSV の既定値" Style="{StaticResource Heading}"/>
                         <TextBlock Text="次に CSV を開いたときから適用します。自動判定では UTF-8 を優先します。" Margin="0,5,0,6" Style="{StaticResource Note}"/>
-                        <UniformGrid Columns="2">
+                        <UniformGrid Columns="3">
                             <StackPanel Margin="0,0,10,0">
                                 <TextBlock Text="入力文字コード" Style="{StaticResource FieldLabel}"/>
                                 <ComboBox x:Name="Input" SelectedValuePath="Value" AutomationProperties.Name="既定の入力文字コード"/>
                             </StackPanel>
-                            <StackPanel Margin="10,0,0,0">
-                                <TextBlock Text="プレビュー行数（1～500 行）" Style="{StaticResource FieldLabel}"/>
-                                <TextBox x:Name="Sample" MaxLength="3" AutomationProperties.Name="プレビュー行数"/>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,10,0">
+                            <StackPanel Margin="10,0,10,0">
                                 <TextBlock Text="出力文字コード" Style="{StaticResource FieldLabel}"/>
                                 <ComboBox x:Name="Output" SelectedValuePath="Value" AutomationProperties.Name="既定の出力文字コード"/>
                             </StackPanel>
@@ -38,6 +34,14 @@
                                 <ComboBox x:Name="Ending" SelectedValuePath="Value" AutomationProperties.Name="既定の出力改行コード"/>
                             </StackPanel>
                         </UniformGrid>
+                        <Border Background="{StaticResource Mint}" CornerRadius="8" Margin="0,20,0,0" Padding="14">
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="全行・全列のプレビュー"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,5,0,0"
+                                           Text="「元データ」「変換後」「比較」で任意の行・列を確認できます。行番号への移動は Ctrl+G、列の検索は Ctrl+F です。"/>
+                                <TextBlock x:Name="SampleNote" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
                         <Border Background="{StaticResource Canvas}" CornerRadius="8" Margin="0,20,0,0" Padding="14">
                             <StackPanel>
                                 <TextBlock FontWeight="SemiBold" Text="出力前の確認"/>

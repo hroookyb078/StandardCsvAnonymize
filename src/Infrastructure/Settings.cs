@@ -23,7 +23,7 @@ public sealed record Preferences(int SchemaVersion, int SampleSize, CsvEncoding 
             !Enum.IsDefined(InputEncoding) || !Enum.IsDefined(OutputEncoding) || !Enum.IsDefined(OutputEnding) ||
             string.IsNullOrWhiteSpace(LayoutFolder) || !Path.IsPathFullyQualified(LayoutFolder) ||
             LayoutFolder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-            throw new UserError("アプリ設定が不正です。保存先とプレビュー行数を確認してください。");
+            throw new UserError("アプリ設定が不正です。保存先、サンプル件数、文字コードを確認してください。");
     }
 }
 

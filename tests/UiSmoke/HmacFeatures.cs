@@ -125,8 +125,9 @@ internal static partial class Program
             "Reload restores selected format, length and reason");
         w.CompareTab.IsChecked = true;
         await render(null, w);
-        var masked = (MainWindow.SampleRow)w.ConvertedGrid.Items[0];
-        Check(masked[0] == id && masked[1] == order && masked[2] == code, "Comparison uses identical formatting");
+        var masked = w.PreviewPanel.Bottom;
+        Check(masked.Displayed(1, 0) == id && masked.Displayed(1, 1) == order && masked.Displayed(1, 2) == code,
+            "Comparison uses identical formatting");
         dialogs.Path = Path.Combine(profile.Folder, "output.csv");
         Click(w.Run);
         await render(null, w);
