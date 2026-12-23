@@ -20,7 +20,7 @@ public partial class MainWindow
 
     private void FitFilters(object sender, SizeChangedEventArgs e)
     {
-        bool wrap = e.NewSize.Width < 745;
+        bool wrap = e.NewSize.Width < 800;
         Grid.SetRow(Filters, wrap ? 1 : 0);
         Grid.SetColumn(Filters, wrap ? 0 : 2);
         Grid.SetColumnSpan(Filters, wrap ? 4 : 1);
@@ -50,21 +50,12 @@ public partial class MainWindow
         LayoutHint.Text = Layouts.IsEnabled ? "選択してください" : "保存なし";
         Welcome.Visibility = Show(!_work.Loaded);
         UpdateGroupActions();
-        FirstSample.IsEnabled = PreviousSample.IsEnabled = _work.SampleNumber > 1;
-        LastSample.IsEnabled = NextSample.IsEnabled = _work.SampleNumber < _work.SampleCount;
-    }
-
-    private void ChangeSample(object sender, RoutedEventArgs e)
-    {
-        int next = sender == FirstSample ? 1 : sender == LastSample ? _work.SampleCount :
-            _work.SampleNumber + (sender == NextSample ? 1 : -1);
-        _work.ShowSample(next);
-        Editor.RefreshSample(_work.SampleNumber);
-        RefreshActions();
+        RefreshSampleButtons();
     }
 
     private void ResetFields()
     {
+        ResetSampleNavigation();
         _changing = true;
         Search.Clear();
         OnlyPending.IsChecked = OnlyPersonal.IsChecked = OnlyMasked.IsChecked = OnlyKept.IsChecked = false;

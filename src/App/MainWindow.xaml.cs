@@ -42,9 +42,12 @@ public partial class MainWindow : Window
         Folders.FileRequested += path => Open(path, _settings.InputEncoding, Folders.Root?.Item?.FullPath);
         Folders.FolderRequested += OpenFolder;
         Editor.Session = _work.Key;
+        FieldsPanel.IsVisibleChanged += (_, _) => { if (!FieldsPanel.IsVisible) CancelSampleRead(); };
+        SampleInput.TextChanged += (_, _) => { if (SampleInput.IsKeyboardFocused) CancelSampleRead(); };
         Closed += (_, _) =>
         {
-            PreviewPanel.ShowDocument(null, [], PreviewMode.Fields, _storage, false);
+            CancelSampleRead();
+            PreviewPanel.ShowDocument(null, PreviewMode.Fields, _storage, false);
             Folders.Clear();
             Editor.ClearSecret();
             _work.Dispose();
@@ -64,6 +67,9 @@ public partial class MainWindow : Window
             Editor.SelectFields(Selection());
             RefreshActions();
         };
+        LibraryPanel.Session = _work.Key;
+        LibraryPanel.ConfirmDiscard = () => Confirm("保存していないレイアウト項目があります。入力を破棄して続けますか？", "レイアウトの項目を編集中");
+        LibraryPanel.SaveRequested += SaveLayoutColumn;
         LibraryPanel.ApplyRequested += Apply;
         LibraryPanel.DuplicateRequested += l => CopyLayout(l, false);
         LibraryPanel.RenameRequested += l => CopyLayout(l, true);
@@ -119,12 +125,14 @@ public partial class MainWindow : Window
     private bool Confirm(string message, string title = "確認") => _dialogs.Confirm(message, title);
 
     private bool CanDiscard() => ((!_work.Dirty && !Editor.HasDraft) ||
-        Confirm("保存していない列設定があります。変更を破棄して続けますか？")) && DictionaryPanel.MayLeave();
+        Confirm("保存していない列設定があります。変更を破棄して続けますか？")) &&
+        DictionaryPanel.MayLeave() && LibraryPanel.MayLeave();
 
     private async Task Execute(string stage,
         Func<IProgress<ProgressInfo>, CancellationToken, Task> operation, bool cancellable = false, bool loading = false)
     {
         if (_operation != null) return;
+        CancelSampleRead();
         using var source = new CancellationTokenSource();
         _operation = source;
         Stage.Text = stage;
@@ -211,6 +219,8 @@ public partial class MainWindow : Window
             return;
         }
         if (e.Key == Key.F1) Help(sender, e);
+        else if (LibraryTab.IsChecked == true && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+            LibraryPanel.RequestSave();
         else if (DictionaryTab.IsChecked == true && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
             DictionaryPanel.EntryEditor.RequestSave();
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O) OpenCsv(sender, e);
@@ -227,6 +237,11 @@ public partial class MainWindow : Window
                 case Key.S when SaveNew.IsEnabled: NewLayout(sender, e); break;
                 case Key.W: CloseCsv(sender, e); break;
                 case Key.F: FieldsTab.IsChecked = true; Search.Focus(); Search.SelectAll(); break;
+                case Key.G when FieldsPanel.IsVisible && SampleInput.IsEnabled:
+                    CancelSampleRead();
+                    SampleInput.Focus();
+                    SampleInput.SelectAll();
+                    break;
                 case Key.Enter when Run.IsEnabled: ExportCsv(sender, e); break;
                 default: return;
             }
@@ -240,6 +255,11 @@ public partial class MainWindow : Window
     private void Navigate(object sender, RoutedEventArgs e)
     {
         if (!_started) return;
+        if (LibraryTab.IsChecked != true && !LibraryPanel.MayLeave())
+        {
+            LibraryTab.IsChecked = true;
+            return;
+        }
         if (DictionaryTab.IsChecked != true && !DictionaryPanel.MayLeave())
         {
             DictionaryTab.IsChecked = true;

@@ -12,7 +12,7 @@ using StandardCsvAnonymize.Infrastructure;
 internal static partial class Program
 {
     // Run each shape in a new process so peak working sets are independent.
-    private static async Task MeasurePreview(string root, bool wide)
+    private static async Task MeasurePreview(string root, bool wide, bool fieldsOnly)
     {
         int rows = wide ? 2048 : 1_000_000;
         string[] headers = wide ? Enumerable.Range(1, 2048).Select(i => $"明細{i:D4}").ToArray() :
@@ -65,7 +65,7 @@ internal static partial class Program
             {
                 await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 w.UpdateLayout();
-                if (!view.Loading && !w.Busy.IsVisible) return;
+                if (!view.Loading && !w.SampleLoading && !w.Busy.IsVisible) return;
                 await Task.Delay(1, timeout.Token);
             } while (true);
         }
@@ -93,6 +93,60 @@ internal static partial class Program
         long initial = GC.GetTotalMemory(true);
         double open = await Time(() => Click(w.OpenFirst));
         Check(vm.Data?.Rows == rows && vm.Fields.Length == headers.Length && vm.Ready, "Benchmark file and exact layout");
+        if (fieldsOnly)
+        {
+            Console.WriteLine(FormattableString.Invariant($"rows={rows} cols={headers.Length} bytes={vm.Data!.Bytes} open={open:F1}ms"));
+            // Measure the very first jump before any preview has warmed the page cache.
+            void VerifyFieldRecord(int n)
+            {
+                var first = Expected(n, 0);
+                var last = wide ? Expected(n, headers.Length - 1) : "複数行の確認 ↵ カンマ,二重引用符\"を含む";
+                Check(vm.SampleNumber == n && w.SampleInput.Text == n.ToString(CultureInfo.InvariantCulture) &&
+                    w.Editor.Before.Text == first && vm.Fields[0].Before == first && vm.Fields[^1].Before == last &&
+                    w.Editor.After.Text == (wide ? "*********" : vm.Key.Hash(first)) && w.Editor.After.Text == vm.Fields[0].After,
+                    "Field editor number, first/last column, and converted value must agree");
+            }
+            double fieldLast = await Time(() => Click(w.LastSample));
+            VerifyFieldRecord(rows);
+            Check(w.SampleInput.ExtentWidth <= w.SampleInput.ViewportWidth + 1, "Display the full final record number");
+            Check(!w.NextSample.IsEnabled && !w.LastSample.IsEnabled && w.SampleInput.IsEnabled,
+                "Correct navigation state at the final record");
+            var previous = new List<double>();
+            for (int i = 1; i <= 40; i++)
+            {
+                previous.Add(await Time(() => Click(w.PreviousSample)));
+                VerifyFieldRecord(rows - i);
+            }
+            var direct = new List<double>();
+            for (int i = 1; i <= 40; i++)
+            {
+                int n = 51 + (int)((long)i * (wide ? 797 : 381961) % (rows - 50));
+                direct.Add(await Time(() => EnterRecord(w, n.ToString(CultureInfo.InvariantCulture))));
+                VerifyFieldRecord(n);
+            }
+            double fieldFirst = await Time(() => Click(w.FirstSample));
+            VerifyFieldRecord(1);
+            Check(!w.PreviousSample.IsEnabled && !w.FirstSample.IsEnabled && dialogs.Notifications.Count == 0 &&
+                vm.Data.Sample.Length <= profile.Defaults.SampleSize && !vm.Dirty, "Navigation is read-only and keeps the original sample");
+            var right = new List<double>();
+            var method = w.MethodColumn.GetCellContent(vm.Fields[0]);
+            for (int i = 1; i <= 100; i++)
+            {
+                right.Add(await Time(() => method.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(w), Environment.TickCount, Key.Right)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent })));
+                VerifyFieldRecord(i + 1);
+            }
+            Check(w.Fields.CurrentColumn == w.MethodColumn && !vm.Dirty && dialogs.Notifications.Count == 0,
+                "Repeated keyboard commands keep the method column selected");
+            using var fieldProcess = Process.GetCurrentProcess();
+            Console.WriteLine(FormattableString.Invariant($"fields last={fieldLast:F1}ms first={fieldFirst:F1}ms peakWorkingSet={fieldProcess.PeakWorkingSet64 / 1048576.0:F1}MiB"));
+            Console.WriteLine("fields previous " + Stats(previous));
+            Console.WriteLine("fields jump " + Stats(direct));
+            Console.WriteLine("fields right " + Stats(right));
+            w.Close();
+            return;
+        }
         double compare = await Time(() => w.CompareTab.IsChecked = true);
         VerifyPair(1, 0);
         Console.WriteLine(FormattableString.Invariant($"rows={rows} cols={headers.Length} bytes={vm.Data!.Bytes} open={open:F1}ms compare={compare:F1}ms pages={vm.Data.Index!.Pages.Length}"));

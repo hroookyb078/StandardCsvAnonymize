@@ -20,7 +20,7 @@ public partial class DictionaryEntryEditor : UserControl
     public DictionaryEntryEditor()
     {
         InitializeComponent();
-        Editor.ConfigureForDictionary();
+        Editor.ConfigureForSavedRules(allowUnset: false);
         // Let an open drop-down or IME handle Esc before canceling an edit.
         KeyDown += (_, e) =>
         {
@@ -53,7 +53,7 @@ public partial class DictionaryEntryEditor : UserControl
         Term.Text = original?.Header ?? "";
         Example.Clear();
         MatchChoice.SelectedValue = original?.Match ?? HeaderMatch.Exact;
-        Editor.EditDictionaryRule(original?.ToRule() ?? Rule.Unset, key);
+        Editor.EditSavedRule(original?.ToRule() ?? Rule.Unset, key);
         _loading = false;
         Visibility = Visibility.Visible;
         Refresh();
@@ -71,7 +71,7 @@ public partial class DictionaryEntryEditor : UserControl
         Example.Clear();
         Result.Text = "";
         Term.Clear();
-        Editor.EditDictionaryRule(Rule.Unset, Editor.Session);
+        Editor.EditSavedRule(Rule.Unset, Editor.Session);
         _loading = false;
         HasDraft = false;
         Visibility = Visibility.Collapsed;
@@ -100,10 +100,8 @@ public partial class DictionaryEntryEditor : UserControl
         if ((Original?.Header != draft.Header || Original.Match != draft.Match) && _conditions.Contains((draft.Match, draft.Header)))
             return "この語句と一致方法は登録済みです。該当する項目を編集してください。";
         if (Editor.ValidationError != null) return Editor.ValidationError;
-        var p = draft.Parameters;
-        foreach (var value in new[] { draft.Header, p.Value, p.Pattern, p.Replacement, draft.Reason })
-            if (value is { Length: >= 64 } && value.Contains(Editor.Session.Reveal(), StringComparison.OrdinalIgnoreCase))
-                return "秘密鍵を辞書に保存できません。入力内容を確認してください。";
+        if (Editor.ContainsSessionKey(draft.Header))
+            return "秘密鍵を辞書に保存できません。入力内容を確認してください。";
         return null;
     }
 

@@ -68,8 +68,8 @@ internal static partial class Program
         {
             try
             {
-                if (args is ["--measure-preview", "tall" or "wide"])
-                    await MeasurePreview(folder, args[1] == "wide");
+                if (args is ["--measure-preview" or "--measure-fields", "tall" or "wide"])
+                    await MeasurePreview(folder, args[1] == "wide", args[0] == "--measure-fields");
                 else
                     await Verify(folder, args.FirstOrDefault());
                 Console.WriteLine("UI smoke passed.");
@@ -141,7 +141,7 @@ internal static partial class Program
             while (main.Busy.Visibility == Visibility.Visible) await Task.Delay(25, timeout.Token);
             await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             (window ?? w).UpdateLayout();
-            while (main.PreviewPanel.Loading)
+            while (main.PreviewPanel.Loading || main.SampleLoading)
             {
                 await Task.Delay(5, timeout.Token);
                 await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -159,6 +159,8 @@ internal static partial class Program
             encoder.Save(file);
         }
 
+        await VerifyLayoutEditing(root, Render);
+        await VerifyFieldRecords(root, Render);
         await VerifyFullPreview(root, Render);
         await Render("welcome");
         Check(OptionsPage.Notices().Contains(".NET Foundation"), "Embedded licenses");
@@ -285,6 +287,9 @@ internal static partial class Program
         await Render("library");
         Check(w.LibraryPanel.Columns.Items.Count == 9, "Layout details");
         var library = w.LibraryPanel;
+        var layoutGrid = MainWindow.Descendant<ScrollViewer>(library.Columns)!;
+        Check(layoutGrid.ScrollableWidth < 1, $"Narrow layout grid, extent {layoutGrid.ExtentWidth}, viewport {layoutGrid.ViewportWidth}, columns " +
+            string.Join(", ", library.Columns.Columns.Select(c => c.ActualWidth)));
         dialogs.Path = Path.Combine(root, "layout.json");
         Click(library.ExportButton);
         await Render();

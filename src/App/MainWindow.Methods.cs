@@ -52,7 +52,7 @@ public partial class MainWindow
         });
     }
 
-    private void FieldKey(object sender, KeyEventArgs e)
+    private async void FieldKey(object sender, KeyEventArgs e)
     {
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         if ((key == Key.Down && Keyboard.Modifiers == ModifierKeys.Alt) ||
@@ -67,7 +67,13 @@ public partial class MainWindow
             Editor.Methods.Focus();
         }
         else if (key is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            // Consume the horizontal grid move without changing the selected columns.
             e.Handled = true;
+            if (ParentCell(e.OriginalSource as DependencyObject) is { IsEditing: false } cell &&
+                cell.Column == MethodColumn)
+                await StepSample(key == Key.Right ? 1 : -1);
+        }
     }
 
     internal ContextMenu? OpenMethods()

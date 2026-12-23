@@ -12,6 +12,7 @@ public partial class RuleEditor : UserControl
     private FieldView? _first;
     private Rule _rule = Rule.Unset;
     private Rule? _originalEntry;
+    private bool _allowUnset;
     internal Rule CurrentRule => _rule;
     internal string? ValidationError { get; private set; }
     private bool _methodEdited;
@@ -78,9 +79,10 @@ public partial class RuleEditor : UserControl
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
-    internal void ConfigureForDictionary()
+    internal void ConfigureForSavedRules(bool allowUnset)
     {
-        // The dictionary scrolls its entire form. Even a disabled inner
+        _allowUnset = allowUnset;
+        // Management pages scroll their entire form. Even a disabled inner
         // ScrollViewer consumes wheel events over the method and parameters.
         ParametersScroll.Content = null;
         EditorRoot.Children.Remove(ParametersScroll);
@@ -89,11 +91,11 @@ public partial class RuleEditor : UserControl
         ContentPanel.Margin = new Thickness(0);
         Title.Visibility = OriginText.Visibility = CsvActions.Visibility = Visibility.Collapsed;
         CsvExample.Visibility = HmacExample.Visibility = KeyDetails.Visibility = Visibility.Collapsed;
-        HmacUsage.Text = "辞書に保存するのは形式と桁数です。秘密鍵は CSV 処理時の共通鍵を使用します。";
+        HmacUsage.Text = "保存するのは形式と桁数です。秘密鍵は CSV 処理時の共通鍵を使用します。";
     }
 
     // Do not copy sample values or the current session key into the controls.
-    internal void EditDictionaryRule(Rule initial, SessionKey session)
+    internal void EditSavedRule(Rule initial, SessionKey session)
     {
         _loading = true;
         _originalEntry = initial;
@@ -108,9 +110,9 @@ public partial class RuleEditor : UserControl
     }
 
     // Refresh the examples without reloading controls or losing the user's uncommitted parameters.
-    internal void RefreshSample(int number)
+    internal void RefreshSample(long number)
     {
-        BeforeLabel.Text = number == 0 ? "変換前（データなし）" : $"変換前（{number} 件目）";
+        BeforeLabel.Text = number == 0 ? "変換前（データなし）" : $"変換前（{number:N0} 件目）";
         Before.Text = _first?.Before ?? "—";
         ValidateDraft();
     }
@@ -157,6 +159,7 @@ public partial class RuleEditor : UserControl
             Method.RoundDate => "西暦の年月日を年初・月初・当日にそろえ、時刻を除きます。判別できないときは出力を中止します。",
             Method.TrimAddress => "先頭の郵便番号と指定範囲より後の部分を削除します。判別できないときは出力を中止します。",
             Method.RoundNumber => "数値ごとに上位の有効桁を残します。例：58歳 → 50歳（上1桁・繰り下げ）。単位や文字は残ります。",
+            _ when _allowUnset => "未設定のまま保存できます。CSV の出力前に処理方法を確定してください。",
             _ => _originalEntry == null ? "保持する列も明示的に設定してください。" : "辞書に登録する処理方法を選択してください。"
         };
     }
@@ -249,6 +252,9 @@ public partial class RuleEditor : UserControl
         DraftChanged?.Invoke();
     }
 
+    internal bool ContainsSessionKey(string? value) =>
+        value is { Length: >= 64 } && value.Contains(Session.Reveal(), StringComparison.OrdinalIgnoreCase);
+
     private void ValidateDraft()
     {
         var method = (Method)Methods.SelectedValue;
@@ -280,10 +286,14 @@ public partial class RuleEditor : UserControl
             if (!_methodEdited) _rule = _originalEntry with { Reason = _rule.Reason };
             if (!ReasonEdited) _rule = _rule with { Reason = _originalEntry.Reason };
         }
-        string? error = ReasonOnly && Rule.ValidReason(_rule.Reason) ? null : _rule.Error;
-        if (_rule.Reason is { Length: >= 64 } text &&
-            (text.Contains(Session.Reveal(), StringComparison.OrdinalIgnoreCase) ||
-             (Secret.Text.Length == 64 && text.Contains(Secret.Text, StringComparison.OrdinalIgnoreCase))))
+        bool incomplete = _allowUnset && method == Method.Unset && _rule.Parameters == Rule.Unset.Parameters;
+        string? error = (ReasonOnly || incomplete) && Rule.ValidReason(_rule.Reason) ? null : _rule.Error;
+        var parameters = _rule.Parameters;
+        if (_originalEntry != null && (ContainsSessionKey(parameters.Value) ||
+            ContainsSessionKey(parameters.Pattern) || ContainsSessionKey(parameters.Replacement)))
+            error = "秘密鍵を保存できません。入力内容を確認してください。";
+        if (ContainsSessionKey(_rule.Reason) || (Secret.Text.Length == 64 &&
+            _rule.Reason?.Contains(Secret.Text, StringComparison.OrdinalIgnoreCase) == true))
             error = "秘密鍵は理由に保存できません。入力内容を確認してください。";
         After.Text = "—";
         if (error == null && ReasonOnly) After.Text = _first?.After ?? "—";

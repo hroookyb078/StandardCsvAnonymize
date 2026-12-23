@@ -221,40 +221,49 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Style="{StaticResource Note}" Text="列を検索" Margin="0,0,8,0"/>
                                     <TextBox Grid.Column="1" x:Name="Search" TextChanged="Filter" MaxLength="1024" AutomationProperties.Name="ヘッダーを検索"/>
-                                    <StackPanel x:Name="Filters" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <CheckBox MinWidth="0" x:Name="OnlyPending" Content="{Binding Remaining}" Margin="8,0,0,0" FontSize="13"
-                                                  Checked="Filter" Unchecked="Filter" ToolTip="未設定・競合・承認待ち"/>
-                                        <CheckBox MinWidth="0" x:Name="OnlyPersonal" Content="候補" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter" ToolTip="個人情報の候補。マスキング設定済みも含む"/>
-                                        <CheckBox MinWidth="0" x:Name="OnlyMasked" Content="マスキング" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
-                                        <CheckBox MinWidth="0" x:Name="OnlyKept" Content="保持" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
-                                        <Border Background="{StaticResource Canvas}" CornerRadius="5" Margin="8,0,0,0" Padding="1">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <StackPanel.Resources>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource Quiet}">
-                                                        <Setter Property="MinHeight" Value="25"/>
-                                                        <Setter Property="Width" Value="25"/>
-                                                        <Setter Property="Padding" Value="2"/>
-                                                        <Setter Property="IsTabStop" Value="False"/>
-                                                        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
-                                                    </Style>
-                                                </StackPanel.Resources>
-                                                <Button x:Name="FirstSample" Click="ChangeSample" ToolTip="先頭のサンプル">
-                                                    <Path Fill="{StaticResource Accent}" Data="M0,0 H2 V12 H0 Z M3,6 L12,0 V12 Z"/>
-                                                </Button>
-                                                <Button x:Name="PreviousSample" Click="ChangeSample" ToolTip="前のサンプル">
-                                                    <Path Fill="{StaticResource Accent}" Data="M0,6 L9,0 V12 Z"/>
-                                                </Button>
-                                                <TextBlock Text="{Binding SampleNumber}" TextAlignment="Center" VerticalAlignment="Center" Width="30"
-                                                           ToolTip="{Binding SampleLabel}" FontWeight="SemiBold" FontSize="13" AutomationProperties.Name="表示レコード番号"/>
-                                                <Button x:Name="NextSample" Click="ChangeSample" ToolTip="次のサンプル">
-                                                    <Path Fill="{StaticResource Accent}" Data="M0,0 L9,6 L0,12 Z"/>
-                                                </Button>
-                                                <Button x:Name="LastSample" Click="ChangeSample" ToolTip="最後のサンプル">
-                                                    <Path Fill="{StaticResource Accent}" Data="M0,0 L9,6 L0,12 Z M10,0 H12 V12 H10 Z"/>
-                                                </Button>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
+                                    <Viewbox x:Name="Filters" Grid.Column="2" VerticalAlignment="Center" StretchDirection="DownOnly">
+                                        <StackPanel Orientation="Horizontal">
+                                            <CheckBox MinWidth="0" x:Name="OnlyPending" Content="{Binding Remaining}" Margin="8,0,0,0" FontSize="13"
+                                                      Checked="Filter" Unchecked="Filter" ToolTip="未設定・競合・承認待ち"/>
+                                            <CheckBox MinWidth="0" x:Name="OnlyPersonal" Content="候補" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter" ToolTip="個人情報の候補。マスキング設定済みも含む"/>
+                                            <CheckBox MinWidth="0" x:Name="OnlyMasked" Content="マスキング" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
+                                            <CheckBox MinWidth="0" x:Name="OnlyKept" Content="保持" Margin="6,0,0,0" FontSize="13" Checked="Filter" Unchecked="Filter"/>
+                                            <Border Background="{StaticResource Canvas}" CornerRadius="5" Margin="8,0,0,0" Padding="1">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <StackPanel.Resources>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource Quiet}">
+                                                            <Setter Property="MinHeight" Value="25"/>
+                                                            <Setter Property="Width" Value="25"/>
+                                                            <Setter Property="Padding" Value="2"/>
+                                                            <Setter Property="IsTabStop" Value="False"/>
+                                                            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+                                                        </Style>
+                                                    </StackPanel.Resources>
+                                                    <Button x:Name="FirstSample" Click="ChangeSample" ToolTip="先頭のレコード">
+                                                        <Path Fill="{StaticResource Accent}" Data="M0,0 H2 V12 H0 Z M3,6 L12,0 V12 Z"/>
+                                                    </Button>
+                                                    <Button x:Name="PreviousSample" Click="ChangeSample" ToolTip="前のレコード">
+                                                        <Path Fill="{StaticResource Accent}" Data="M0,6 L9,0 V12 Z"/>
+                                                    </Button>
+                                                    <Grid>
+                                                        <TextBox x:Name="SampleInput" Width="56" MaxLength="25" Padding="2,0" MinHeight="25"
+                                                                 TextAlignment="Center" VerticalContentAlignment="Center" FontWeight="SemiBold" FontSize="13"
+                                                                 ToolTip="{Binding SampleLabel}" ToolTipService.ShowOnDisabled="True" IsTabStop="False"
+                                                                 AutomationProperties.Name="表示レコード番号" AutomationProperties.HelpText="{Binding SampleLabel}"
+                                                                 IsUndoEnabled="False" PreviewKeyDown="SampleKey" LostKeyboardFocus="LeaveSampleInput"/>
+                                                        <ProgressBar x:Name="SampleProgress" Height="2" IsIndeterminate="True" IsHitTestVisible="False"
+                                                                     VerticalAlignment="Bottom" Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
+                                                    </Grid>
+                                                    <Button x:Name="NextSample" Click="ChangeSample" ToolTip="次のレコード">
+                                                        <Path Fill="{StaticResource Accent}" Data="M0,0 L9,6 L0,12 Z"/>
+                                                    </Button>
+                                                    <Button x:Name="LastSample" Click="ChangeSample" ToolTip="末尾のレコード">
+                                                        <Path Fill="{StaticResource Accent}" Data="M0,0 L9,6 L0,12 Z M10,0 H12 V12 H10 Z"/>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Viewbox>
                                     <Button Grid.Column="3" x:Name="Approve" Content="{Binding ApproveText}" Style="{StaticResource Primary}"
                                             ToolTip="レイアウトから流用した承認待ちの列をすべて承認します" Margin="5,0,0,0" Padding="7,3" Click="ApproveCandidates"/>
                                 </Grid>
@@ -371,7 +380,7 @@
                     </Border>
                 </Grid>
             </Grid>
-            <local:LibraryPage Grid.Row="1" x:Name="LibraryPanel" Margin="20,15" Visibility="Collapsed"/>
+            <local:LibraryPage Grid.Row="1" x:Name="LibraryPanel" Margin="12,10" Visibility="Collapsed"/>
             <local:DictionaryPage Grid.Row="1" x:Name="DictionaryPanel" Margin="12,10" Visibility="Collapsed"/>
             <local:OptionsPage Grid.Row="1" x:Name="OptionsPanel" Margin="20,15" Visibility="Collapsed"/>
             <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Outline}" BorderThickness="0,1,0,0" Padding="12,4">

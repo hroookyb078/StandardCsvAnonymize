@@ -44,6 +44,23 @@ public sealed record Layout(int SchemaVersion, Guid Id, string Name, DateTimeOff
 
     public bool Matches(IEnumerable<string> headers) =>
         Columns.Select(c => c.Header).SequenceEqual(headers, StringComparer.Ordinal);
+
+    public Layout EditColumn(int index, Rule rule)
+    {
+        if ((uint)index >= (uint)Columns.Length) throw new UserError("編集する列を選択してください。");
+        // A layout can have duplicate headers. Only the original position identifies the column.
+        var columns = (Column[])Columns.Clone();
+        var original = columns[index];
+        columns[index] = original with
+        {
+            Method = rule.Method, Parameters = rule.Parameters, Reason = rule.Reason,
+            // Editing a template cannot approve a candidate on behalf of a CSV user.
+            RequiresApproval = rule.Method == Method.Unset ? null : original.RequiresApproval
+        };
+        var updated = this with { Columns = columns, SavedAt = DateTimeOffset.UtcNow };
+        updated.Validate();
+        return updated;
+    }
 }
 
 public sealed record Assignment(string Header, Rule Rule, Origin Origin)

@@ -30,7 +30,7 @@ internal static partial class Program
         CheckRow(w.FieldsTab, w.OriginalTab, w.MaskedTab, w.CompareTab, w.LayoutLabel, w.Layouts, w.ApplyLayout,
             w.Unapply, w.SaveNew, w.Update);
         CheckRow(w.OnlyPending, w.OnlyPersonal, w.OnlyMasked, w.OnlyKept,
-            w.FirstSample, w.PreviousSample, w.NextSample, w.LastSample);
+            w.FirstSample, w.PreviousSample, w.SampleInput, w.NextSample, w.LastSample);
         Check(Gap(w.Layouts, w.ApplyLayout) <= 7 && Gap(w.LayoutLabel, w.Layouts) <= 7 &&
             w.Layouts.ActualWidth >= 90 && w.LayoutLabel.Text == "レイアウト", "Layout picker next to Apply");
         Check(w.DictionaryTab.Content.Equals("マスキング辞書") && w.ApplyGroup.Content.Equals("辞書適用") &&

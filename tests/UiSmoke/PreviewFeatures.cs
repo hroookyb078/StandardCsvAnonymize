@@ -71,7 +71,12 @@ internal static partial class Program
         await render(null, w);
         Click(w.OpenFirst);
         await render(null, w);
-        Check(vm.SampleCount == 1 && vm.Data?.Rows == 1207, "Preserve legacy field sample count independently");
+        Check(vm.SampleCount == 1207 && vm.Data?.Sample.Length == 1, "All records available independently of the HMAC sample");
+        Click(w.LastSample);
+        await render(null, w);
+        Check(vm.SampleNumber == 1207 && w.SampleInput.Text == "1207" && vm.Fields[^1].Before == "R1207-31" &&
+            w.Editor.Before.Text == "R1207-01" && w.Editor.BeforeLabel.Text.Contains($"{1207:N0}"),
+            "A one-row legacy sample does not limit the last field record");
         w.Fields.SelectAll();
         w.Editor.Methods.SelectedValue = Method.MaskCharacters;
         w.Editor.Character.Text = "*";
@@ -203,6 +208,8 @@ internal static partial class Program
         var hash = vm.Key.Hash("R0333-01");
         Check(view.Table.Displayed(333, 0) == hash, "Apply HMAC outside the sample");
         w.FieldsTab.IsChecked = true;
+        Check(vm.SampleNumber == 1207 && vm.Fields[0].After == vm.Key.Hash("R1207-01") &&
+            w.Editor.After.Text == vm.Fields[0].After, "Field examples keep their own position and current key");
         using (var replacement = new SessionKey()) w.Editor.Secret.Text = replacement.Reveal();
         Click(w.Editor.Commit);
         w.MaskedTab.IsChecked = true;
@@ -222,6 +229,9 @@ internal static partial class Program
         File.WriteAllText(path, "一列,二列");
         Click(w.OpenFirst);
         await render(null, w);
+        Check(vm.SampleNumber == 0 && !w.SampleInput.IsEnabled && !w.FirstSample.IsEnabled && !w.NextSample.IsEnabled &&
+            !w.PreviousSample.IsEnabled && !w.LastSample.IsEnabled && w.Editor.BeforeLabel.Text.Contains("データなし"),
+            "No navigation or stale examples in a header-only document");
         w.CompareTab.IsChecked = true;
         await render("header-only", w);
         Check(pos.Total == 0 && !view.Go.IsEnabled && view.NoticeText.Text.Contains("データ行はありません") &&

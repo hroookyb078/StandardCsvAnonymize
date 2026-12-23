@@ -2,33 +2,6 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:StandardCsvAnonymize.App">
-    <UserControl.Resources>
-        <Style TargetType="GridSplitter">
-            <Setter Property="HorizontalAlignment" Value="Stretch"/>
-            <Setter Property="ResizeDirection" Value="Columns"/>
-            <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
-            <Setter Property="KeyboardIncrement" Value="12"/>
-            <Setter Property="Cursor" Value="SizeWE"/>
-            <Setter Property="ToolTip" Value="ドラッグ・左右キーで幅を調整　ダブルクリックで初期幅に戻す"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="GridSplitter">
-                        <Grid Background="Transparent">
-                            <Border x:Name="Grip" Width="3" Height="56" CornerRadius="1.5" Background="#A7BAC7"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Grip" Property="Background" Value="#1774E6"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </UserControl.Resources>
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -40,7 +13,7 @@
         </DockPanel>
         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Note}" Margin="0,9,0,0"
                    Text="ヘッダー・固定値・置換パターン・理由は平文で保存されます。個人情報や秘密鍵を入力せず、共有前に内容をご確認ください。"/>
-        <Grid x:Name="Panes" SizeChanged="PanesResized">
+        <Grid x:Name="Panes">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="NamesColumn" Width="16*" MinWidth="126"/>
                 <ColumnDefinition Width="10"/>
@@ -49,9 +22,9 @@
                 <ColumnDefinition x:Name="EditorColumn" Width="30*" MinWidth="276"/>
             </Grid.ColumnDefinitions>
             <GridSplitter x:Name="NamesSplitter" Grid.Column="1" AutomationProperties.Name="辞書一覧の幅を調整"
-                          DragStarted="StartResize" PreviewKeyDown="ResizeKey" MouseDoubleClick="ResetWidths"/>
+                          Style="{StaticResource ManagementSplitter}"/>
             <GridSplitter x:Name="EditorSplitter" Grid.Column="3" AutomationProperties.Name="項目編集欄の幅を調整"
-                          DragStarted="StartResize" PreviewKeyDown="ResizeKey" MouseDoubleClick="ResetWidths"/>
+                          Style="{StaticResource ManagementSplitter}"/>
             <Border Style="{StaticResource Surface}" Padding="0,12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="10,0,10,8">
@@ -74,42 +47,18 @@
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Bottom" x:Name="Count" Style="{StaticResource Note}" Margin="14,10,14,0"/>
                     <Grid>
-                        <ListBox x:Name="List" SelectionChanged="Choose" AutomationProperties.Name="マスキング辞書一覧"
+                        <ListBox x:Name="List" ItemContainerStyle="{StaticResource ManagementName}" SelectionChanged="Choose" AutomationProperties.Name="マスキング辞書一覧"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" BorderThickness="0" Background="Transparent">
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="Box" CornerRadius="5" Margin="6,1" Padding="7,8"
-                                                        BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
-                                                    <DockPanel>
-                                                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.4" Margin="0,0,10,0"
-                                                              StrokeLineJoin="Round" VerticalAlignment="Center"
-                                                              Data="M3,1 H15 V13 H3 A2,2 0 0 0 3,17 H15 V13 M1,15 V3 A2,2 0 0 1 3,1 M5,5 H11 M5,8 H9"/>
-                                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" TextWrapping="NoWrap"/>
-                                                    </DockPanel>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Box" Property="Background" Value="{StaticResource Canvas}"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="Box" Property="Background" Value="{StaticResource Mint}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
-                                                        <Setter Property="FontWeight" Value="SemiBold"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsKeyboardFocused" Value="True">
-                                                        <Setter TargetName="Box" Property="BorderBrush" Value="#1774E6"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.4" Margin="0,0,10,0"
+                                              StrokeLineJoin="Round" VerticalAlignment="Center"
+                                              Data="M3,1 H15 V13 H3 A2,2 0 0 0 3,17 H15 V13 M1,15 V3 A2,2 0 0 1 3,1 M5,5 H11 M5,8 H9"/>
+                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" TextWrapping="NoWrap"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
                         </ListBox>
                         <TextBlock x:Name="NoNames" Style="{StaticResource Note}" HorizontalAlignment="Center"/>
                     </Grid>

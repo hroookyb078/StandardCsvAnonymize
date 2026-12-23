@@ -105,19 +105,23 @@ internal static partial class Program
         w.Editor.Methods.SelectedValue = Method.FixedValue;
         w.Editor.Fixed.Text = "匿名";
         Click(w.NextSample);
+        await render();
         Check(vm.Fields[0].Before == "テスト乙" && w.Editor.Before.Text == "テスト乙" && w.Editor.After.Text == "匿名" &&
             w.Editor.HasDraft && !w.SaveNew.IsEnabled && !w.SaveGroup.IsEnabled, "Keep the editor draft on sample change");
         Click(w.LastSample);
+        await render();
         Check(vm.SampleNumber == 3 && !w.LastSample.IsEnabled && !w.NextSample.IsEnabled &&
             w.Editor.BeforeLabel.Text.Contains("3") && vm.Fields[4].Before == "A3", "Last sample");
         Click(w.PreviousSample);
         Click(w.FirstSample);
+        await render();
         Check(vm.SampleNumber == 1 && w.Editor.Fixed.Text == "匿名" && w.Fields.SelectedIndex == 0, "First sample");
         Click(w.Editor.Commit);
         w.Fields.SelectedIndex = 4;
         w.Editor.Methods.SelectedValue = Method.Keep;
         Click(w.Editor.Commit);
         Click(w.LastSample);
+        await render();
         Check(vm.Fields[0].After == "匿名" && vm.Fields[4].After == "A3", "Samples refresh both columns");
         Check(w.SaveNew.IsEnabled && !w.Run.IsEnabled && vm.Pending == 3, "Incomplete layout save without export");
         dialogs.Accept = false;

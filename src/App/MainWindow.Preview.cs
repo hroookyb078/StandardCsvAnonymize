@@ -28,7 +28,7 @@ public partial class MainWindow
             MaskedTab.IsChecked == true ? PreviewMode.Masked : PreviewMode.Original;
         FieldsPanel.Visibility = Show(mode == PreviewMode.Fields);
         PreviewPanel.Visibility = Show(mode != PreviewMode.Fields);
-        PreviewPanel.ShowDocument(_work.Data, _work.Fields, mode, _storage, Editor.HasDraft);
+        PreviewPanel.ShowDocument(_work, mode, _storage, Editor.HasDraft);
     }
 
     internal static T? Descendant<T>(DependencyObject root) where T : DependencyObject

@@ -153,7 +153,7 @@ public sealed class FieldView(int index, Assignment setting, string? example, Se
     }
     public string MethodName => setting.Rule.Method.Caption();
     public string MethodHint => (setting.Rule.Method == Method.HmacSha256 ? Parameter + "\n" : "") +
-        "クリックまたは Alt+↓ で選択";
+        "クリックまたは Alt+↓ で選択\n← 前のレコード　→ 次のレコード";
     public string Parameter => setting.Rule.Describe();
     public string Reason => Labels.Cell(setting.Rule.Reason);
     public bool Pending { get; } = setting.Error != null;
@@ -213,20 +213,26 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public int Candidates => Fields.Count(f => f.Candidate);
     public int Kept => Fields.Count(f => f.Keep);
     public bool Ready => Loaded && Pending == 0;
-    public int SampleCount => Data?.Sample.Length ?? 0;
-    public int SampleNumber { get; private set; }
-    public void ShowSample(int number)
+    // The bounded sample kept for HMAC checks does not limit the field editor.
+    // Both the editor and the preview panes use the same per-file page cache.
+    internal CsvWindowReader? Reader { get; private set; }
+    private string[]? _example;
+    public long SampleCount => Data?.Rows ?? 0;
+    public long SampleNumber { get; private set; }
+    internal void ShowSample(long number, string[] values)
     {
-        if (number < 1 || number > SampleCount || SampleNumber == number) return;
+        if (number < 1 || number > SampleCount || values.Length != Fields.Length)
+            throw new ArgumentOutOfRangeException(nameof(number));
         SampleNumber = number;
-        var sample = Data!.Sample[number - 1];
-        for (int i = 0; i < Fields.Length; i++) Fields[i].ShowExample(sample[i]);
+        _example = values;
+        for (int i = 0; i < Fields.Length; i++) Fields[i].ShowExample(values[i]);
         PropertyChanged?.Invoke(this, new(nameof(SampleNumber)));
     }
     public string FileName => Path.GetFileName(Data?.Path) ?? "";
     public string FileDetails => Data == null ? "" :
         $"{Data.Rows:N0} 行 / {Fields.Length:N0} 列　{Data.Encoding.Caption()} · {(Data.MixedEndings ? "改行混在" : Data.FirstEnding.Caption())}";
-    public string SampleLabel => $"先頭 {Data?.Sample.Length:N0} 行";
+    public string SampleLabel => SampleCount == 0 ? "データ行はありません" :
+        $"全 {SampleCount:N0} 件。レコード番号を入力して Enter で移動（Ctrl+G）";
     public string Summary => $"設定済み {Fields.Length - Pending:N0} / {Fields.Length:N0} 列　保持 {Kept:N0} 列";
     public string Remaining => $"未設定 {Pending:N0}";
     public string Applied => (Active == null ? "新規レイアウト" : Active.Name) + (Dirty ? "  ● 未保存" : "");
@@ -235,16 +241,26 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     public void Load(Preview preview, Layout? exact = null)
     {
         Data = preview;
+        Reader = new CsvWindowReader(preview);
+        _example = preview.Sample.FirstOrDefault();
         SampleNumber = SampleCount > 0 ? 1 : 0;
+        ResetLayout(exact);
+    }
+
+    internal void ResetLayout(Layout? exact = null)
+    {
+        var headers = Data!.Headers;
         Active = exact;
         _savedDictionary = null;
         Dirty = false;
-        Rebuild(exact == null ? Mapping.Empty(preview.Headers) : Mapping.Apply(exact, preview.Headers));
+        Rebuild(exact == null ? Mapping.Empty(headers) : Mapping.Apply(exact, headers));
     }
 
     public void Close()
     {
         Data = null;
+        Reader = null;
+        _example = null;
         SampleNumber = 0;
         Fields = [];
         Active = null;
@@ -355,8 +371,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
 
     private void Rebuild(Assignment[] plan)
     {
-        var sample = SampleNumber > 0 ? Data!.Sample[SampleNumber - 1] : null;
-        Fields = plan.Select((a, i) => new FieldView(i, a, sample?[i], Key)).ToArray();
+        Fields = plan.Select((a, i) => new FieldView(i, a, _example?[i], Key)).ToArray();
         foreach (var field in Fields) field.MarkPersonal(_names);
         Changed();
     }

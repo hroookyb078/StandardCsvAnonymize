@@ -26,11 +26,15 @@ foreach ($rid in $Runtimes) {
     $exe = Join-Path $sandbox "StandardCsvAnonymize.exe"
     $prefs = Join-Path $sandbox "setting.json"
     $items = Join-Path $sandbox "personal-items.json"
+    $layouts = Join-Path $sandbox "Layouts"
+    $layout = Join-Path $layouts "11111111111141118111111111111111.layout.json"
     $process = $null
     try {
         Copy-Item -LiteralPath $inputExe -Destination $exe
         Set-Content -LiteralPath $prefs -Encoding ascii -Value '{"schemaVersion":1,"sampleSize":147,"autoApply":false,"layoutFolder":"Layouts"}'
         Set-Content -LiteralPath $items -Encoding ascii -Value '{"schemaVersion":1,"items":[{"name":"DEMO_NOTE","category":"Caution","match":"Exact"}]}'
+        $null = New-Item -Path $layouts -ItemType Directory
+        Set-Content -LiteralPath $layout -Encoding ascii -Value '{"schemaVersion":1,"id":"11111111-1111-4111-8111-111111111111","name":"DEMO","savedAt":"2026-01-01T00:00:00Z","columns":[{"index":0,"header":"DEMO_CODE","method":"FixedValue","parameters":{"value":"before"}}]}'
         # Start away from the EXE. Inspect only this new process and its temporary profile.
         $process = Start-Process -FilePath $exe -WorkingDirectory $root -WindowStyle Hidden -PassThru
         $end = [DateTime]::UtcNow.AddSeconds(45)
@@ -47,6 +51,26 @@ foreach ($rid in $Runtimes) {
         foreach ($id in "OpenFirstFolder", "Groups", "ReloadGroups") {
             $null = Find-ApplicationElement $window $id
         }
+        # Exercise the actual bundled editor without opening a CSV or touching the user's layout folder.
+        (Find-ApplicationElement $window "LibraryTab").GetCurrentPattern($select).Select()
+        $grid = Find-ApplicationElement $window "Columns"
+        $row = $grid.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::DataItem))
+        if (-not $row) { throw "$rid missing layout column" }
+        $row.GetCurrentPattern($select).Select()
+        $parameter = (Find-ApplicationElement $window "Fixed").GetCurrentPattern($value)
+        if ($parameter.Current.Value -ne 'before') { throw "$rid wrong layout parameter" }
+        $parameter.SetValue('after')
+        (Find-ApplicationElement $window "Save").GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $end = [DateTime]::UtcNow.AddSeconds(12)
+        do {
+            Start-Sleep -Milliseconds 120
+            $saved = Get-Content -LiteralPath $layout -Raw -Encoding utf8 | ConvertFrom-Json
+        } until ($saved.columns[0].parameters.value -eq 'after' -or [DateTime]::UtcNow -gt $end)
+        if ($saved.columns[0].parameters.value -ne 'after' -or $saved.columns[0].header -ne 'DEMO_CODE') {
+            throw "$rid layout editor did not persist the updated parameter"
+        }
         (Find-ApplicationElement $window "DictionaryTab").GetCurrentPattern($select).Select()
         $null = Find-ApplicationElement $window "NewGroup"
         (Find-ApplicationElement $window "SettingsTab").GetCurrentPattern($select).Select()
@@ -60,7 +84,7 @@ foreach ($rid in $Runtimes) {
         if ($count -notmatch '^1\s') { throw "$rid did not load adjacent personal-items.json" }
         $null = $process.CloseMainWindow()
         if (-not $process.WaitForExit(12000) -or $process.ExitCode -ne 0) { throw "$rid failed to exit" }
-        "$rid portable EXE passed: dictionary and folder controls, legacy sample size, relative layout directory, one caution term"
+        "$rid portable EXE passed: layout editing, dictionary and folder controls, legacy sample size, relative layout directory, one caution term"
     }
     finally {
         if ($process) {
@@ -68,7 +92,7 @@ foreach ($rid in $Runtimes) {
             $process.Dispose()
         }
         # The x64 emulator may hold the executable briefly after the process exits.
-        foreach ($file in @($prefs, $items, $exe)) {
+        foreach ($file in @($prefs, $items, $layout, $exe)) {
             $until = [DateTime]::UtcNow.AddSeconds(15)
             while (Test-Path -LiteralPath $file -PathType Leaf) {
                 try { Remove-Item -LiteralPath $file; break }
@@ -78,6 +102,7 @@ foreach ($rid in $Runtimes) {
                 }
             }
         }
+        if (Test-Path -LiteralPath $layouts -PathType Container) { [System.IO.Directory]::Delete($layouts, $false) }
         [System.IO.Directory]::Delete($sandbox, $false)
     }
 }

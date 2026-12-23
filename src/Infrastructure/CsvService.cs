@@ -37,7 +37,7 @@ public static class CsvService
     public static Preview Inspect(string path, CsvEncoding encoding = CsvEncoding.Auto, int sampleSize = 50,
         IProgress<ProgressInfo>? progress = null, CancellationToken token = default)
     {
-        if (sampleSize is < 1 or > 500) throw new UserError("項目設定のサンプル件数は 1～500 で指定してください。");
+        if (sampleSize is < 1 or > 500) throw new UserError("重複確認のサンプル件数は 1～500 で指定してください。");
         token.ThrowIfCancellationRequested();
         using var file = Open(path);
         Span<byte> prefix = stackalloc byte[4];

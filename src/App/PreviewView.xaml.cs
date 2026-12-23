@@ -49,12 +49,13 @@ public partial class PreviewView : UserControl
         }
     }
 
-    internal void ShowDocument(Preview? data, FieldView[] fields, PreviewMode mode, StorageAccess storage, bool draft)
+    internal void ShowDocument(Workspace? workspace, PreviewMode mode, StorageAccess storage, bool draft)
     {
         Cancel();
+        var data = workspace?.Data;
         _storage = storage;
         _mode = mode;
-        _fields = fields;
+        _fields = workspace?.Fields ?? [];
         _draft = draft;
         _failed = false;
         _warning = null;
@@ -66,8 +67,8 @@ public partial class PreviewView : UserControl
         {
             _wheelRemainder = 0;
             _data = data;
-            _reader = data == null ? null : new CsvWindowReader(data);
-            Position.Reset(data?.Rows ?? 0, fields.Length);
+            _reader = workspace?.Reader;
+            Position.Reset(data?.Rows ?? 0, _fields.Length);
             HeaderInput.Clear();
             RowInput.Clear();
             _matches = [];

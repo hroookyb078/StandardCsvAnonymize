@@ -6,6 +6,60 @@ namespace StandardCsvAnonymize.Tests;
 public sealed class WorkspaceTests : FileTests
 {
     [Fact]
+    public void EditingALayoutTargetsTheOriginalIndexAndPreservesApprovals()
+    {
+        string[] headers = ["番号", "区分", "番号", "予備"];
+        var original = Mapping.Create("取引一覧", headers, [
+            new("番号", new(Method.FixedValue, new(Value: "ﾃｽﾄ"), "元の値"), Origin.Manual),
+            new("区分", new(Method.Keep, new()), Origin.Manual),
+            new("番号", new(Method.Blank, new()), Origin.Candidate),
+            new("予備", Rule.Unset, Origin.Manual)
+        ]) with { SavedAt = DateTimeOffset.UnixEpoch };
+        var store = new LayoutStore(Folder);
+        store.Save(original);
+        var replacement = new Rule(Method.HmacSha256, new(Hmac: new(HmacFormat.Letters, 24)), "照合用");
+        var changed = original.EditColumn(2, replacement);
+        Assert.NotSame(original.Columns, changed.Columns);
+        Assert.Equal(Method.Blank, original.Columns[2].Method);
+        Assert.Equal(original.Id, changed.Id);
+        Assert.Equal(original.Name, changed.Name);
+        Assert.Equal(original.SchemaVersion, changed.SchemaVersion);
+        Assert.True(changed.SavedAt > original.SavedAt);
+        Assert.True(changed.Matches(headers));
+        foreach (int i in new[] { 0, 1, 3 }) Assert.Equal(original.Columns[i], changed.Columns[i]);
+        store.Save(changed, original);
+        var saved = Assert.Single(store.Read().Layouts);
+        var plan = Mapping.Apply(saved, headers);
+        Assert.Equal(replacement, plan[2].Rule);
+        Assert.Equal(Origin.Candidate, plan[2].Origin);
+        Assert.Equal(Origin.Manual, plan[3].Origin);
+        Assert.Throws<UserError>(() => Mapping.Validate(headers, plan));
+        Assert.Throws<UserError>(() => store.Save(original.EditColumn(0, Rule.Unset), original));
+        Assert.Equal(saved.Columns, Assert.Single(store.Read().Layouts).Columns);
+
+        var reset = saved.EditColumn(2, Rule.Unset with { Reason = "後で検討" });
+        store.Save(reset, saved);
+        var cleared = Assert.Single(store.Read().Layouts).Columns[2];
+        Assert.Equal(Method.Unset, cleared.Method);
+        Assert.Null(cleared.RequiresApproval);
+        Assert.Equal("後で検討", cleared.Reason);
+        Assert.Equal(Rule.Unset.Parameters, cleared.Parameters);
+    }
+
+    [Fact]
+    public void InvalidEditsLeaveTheOriginalLayoutUntouched()
+    {
+        var original = Mapping.Create("途中", ["メモ"], Mapping.Empty(["メモ"]));
+        Assert.Throws<UserError>(() => original.EditColumn(-1, Rule.Unset));
+        Assert.Throws<UserError>(() => original.EditColumn(1, Rule.Unset));
+        Assert.Throws<UserError>(() => original.EditColumn(0, new(Method.Unset, new(Value: "残存"))));
+        Assert.Throws<UserError>(() => original.EditColumn(0, new(Method.Keep, new(), "制御\0文字")));
+        Assert.Throws<UserError>(() => original.EditColumn(0, new(Method.RegexReplace, new(Pattern: "(", Replacement: ""))));
+        Assert.Throws<UserError>(() => original.EditColumn(0, new(Method.HmacSha256, new(Hmac: new(HmacFormat.Letters, 65)))));
+        Assert.Equal(Rule.Unset, original.Columns[0].ToRule());
+    }
+
+    [Fact]
     public void LayoutCanRoundTripUnsetAndUnapprovedRulesButCsvAlwaysRequiresConfirmation()
     {
         string input = FileAt("source.csv"), output = FileAt("output.csv");

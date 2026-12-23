@@ -69,7 +69,7 @@ public partial class OptionsPage : UserControl
         Ending.SelectedValue = settings.OutputEnding;
         Folder.Text = settings.LayoutFolder;
         _sampleSize = settings.SampleSize;
-        SampleNote.Text = $"項目設定の変換例と HMAC の重複確認には先頭から最大 {_sampleSize} 行のサンプルを使います。";
+        SampleNote.Text = $"項目設定でも最終レコードまで移動できます。短縮 HMAC の重複確認には先頭から最大 {_sampleSize} 行のサンプルを使います。";
         AutoApply.IsChecked = settings.AutoApply;
         ShowNames(settings.PersonalItems ?? PersonalNames.Defaults);
     }

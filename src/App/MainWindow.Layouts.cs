@@ -9,7 +9,7 @@ namespace StandardCsvAnonymize.App;
 
 public partial class MainWindow
 {
-    private void RenderLibrary(Guid? select = null)
+    private void RenderLibrary(Guid? select = null, int? savedIndex = null)
     {
         var items = _library.Layouts.Select(l => new LayoutView(l,
             _work.Data != null && l.Matches(_work.Data.Headers))).OrderByDescending(v => v.IsMatch).ToArray();
@@ -19,7 +19,7 @@ public partial class MainWindow
         Layouts.ToolTip = items.Length == 0 ? "保存済みの設定はありません。" : "一致：同じ列順で復元　流用：同名の列を候補として読み込み";
         string warning = _library.Unreadable == 0 ? "" :
             $"読み込めないレイアウトが {_library.Unreadable} 件あります。保存先の JSON を確認してください。";
-        LibraryPanel.Populate(items, warning, _work.Loaded, select);
+        LibraryPanel.Populate(items, warning, _work.Loaded, select, savedIndex);
         if (warning != "") Status.Text = warning;
         RefreshActions();
     }
@@ -49,10 +49,8 @@ public partial class MainWindow
 
     private void DetachLayout(object sender, RoutedEventArgs e)
     {
-        if (_work.Data is not { } data || !CanDiscard()) return;
-        int sample = _work.SampleNumber;
-        _work.Load(data);
-        _work.ShowSample(sample);
+        if (!_work.Loaded || !CanDiscard()) return;
+        _work.ResetLayout();
         Layouts.SelectedIndex = -1;
         ResetFields();
         Status.Text = "適用を解除しました。全列が未設定です。保存済みレイアウトは変更していません。";
@@ -100,6 +98,35 @@ public partial class MainWindow
                 $"レイアウトを途中保存しました。残り {_work.Pending} 列を確定すると出力できます。";
             await LoadLibrary(layout.Id);
         });
+    }
+
+    private async void SaveLayoutColumn(Layout original, int index, Rule rule)
+    {
+        if (!_library.Layouts.Any(l => ReferenceEquals(l, original)))
+        {
+            Warn("レイアウトまたは保存先が変わりました。入力内容を控え、取り消してから一覧を再読み込みしてください。");
+            return;
+        }
+        await Execute("レイアウトの項目を保存中", async (_, _) =>
+        {
+            var store = Store;
+            var updated = await _storage.WriteAsync(_settings.LayoutFolder, () =>
+            {
+                var result = original.EditColumn(index, rule);
+                store.Save(result, original);
+                return result;
+            });
+            // Keep the in-progress CSV intact. An older plan must not overwrite the edited layout.
+            if (_work.Active?.Id == original.Id) _work.Attach(null);
+            _library = _library with
+            {
+                Layouts = _library.Layouts.Select(l => l.Id == original.Id ? updated : l)
+                    .OrderByDescending(l => l.SavedAt).ToArray()
+            };
+            RenderLibrary(updated.Id, index);
+            Status.Text = $"{index + 1} 列目の設定を保存しました。" +
+                (_work.Loaded ? "開いている CSV の設定は変更していません。反映するには「CSV に適用」を押してください。" : "");
+        }, loading: true);
     }
 
     private async void CopyLayout(Layout original, bool rename)
