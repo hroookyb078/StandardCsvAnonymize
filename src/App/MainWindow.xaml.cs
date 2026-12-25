@@ -86,6 +86,7 @@ public partial class MainWindow : Window
         DictionaryPanel.Session = _work.Key;
         DictionaryPanel.ConfirmDiscard = () => Confirm("保存していない辞書項目があります。入力を破棄して続けますか？", "辞書の項目を編集中");
         DictionaryPanel.EntryEditor.SaveRequested += SaveDictionaryEntry;
+        DictionaryPanel.EntryEditor.BatchSaveRequested += SaveDictionaryBatch;
         DictionaryPanel.EntryEditor.DraftChanged += UpdateDictionaryCommands;
         DictionaryPanel.RemoveEntry.Click += RemoveGroupEntry;
         DictionaryPanel.ImportButton.Click += ImportGroup;
@@ -218,11 +219,19 @@ public partial class MainWindow : Window
             e.Handled = !Cancel.IsKeyboardFocused || e.Key is not (Key.Space or Key.Enter);
             return;
         }
+        if ((LibraryTab.IsChecked == true && LibraryPanel.Shortcut(e.Key, Keyboard.Modifiers)) ||
+            (DictionaryTab.IsChecked == true && DictionaryPanel.Shortcut(e.Key, Keyboard.Modifiers)))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.F1) Help(sender, e);
         else if (LibraryTab.IsChecked == true && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
             LibraryPanel.RequestSave();
         else if (DictionaryTab.IsChecked == true && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
             DictionaryPanel.EntryEditor.RequestSave();
+        else if (PreviewPanel.IsVisible && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) &&
+            e.Key == Key.L) PreviewPanel.FilterBar.Reset();
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O) OpenCsv(sender, e);
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.O) ChooseFolder(sender, e);
         else if (WorkTab.IsChecked == true && _work.Loaded && Keyboard.Modifiers == ModifierKeys.Control)

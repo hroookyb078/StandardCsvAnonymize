@@ -12,10 +12,13 @@ public partial class DictionaryEntryEditor : UserControl
     private int _revision;
     internal MaskingGroup? Group { get; private set; }
     internal GroupEntry? Original { get; private set; }
+    private GroupEntry[] _batch = [];
+    internal bool IsBatch => _batch.Length > 1;
     internal bool HasDraft { get; private set; }
     internal event Action? DraftChanged;
     internal event Action? Canceled;
     internal event Action<GroupEntry>? SaveRequested;
+    internal event Action<GroupEntry[], RuleEdit>? BatchSaveRequested;
 
     public DictionaryEntryEditor()
     {
@@ -44,7 +47,9 @@ public partial class DictionaryEntryEditor : UserControl
     internal void Start(MaskingGroup group, GroupEntry? original, SessionKey key)
     {
         _loading = true;
-        if (!ReferenceEquals(Group, group))
+        _batch = [];
+        ConditionFields.Visibility = TryPanel.Visibility = Visibility.Visible;
+        if (!ReferenceEquals(Group, group) || _conditions.Count != group.Entries.Length)
             _conditions = group.Entries.Select(e => (e.Match, e.Header)).ToHashSet();
         Group = group;
         Original = original;
@@ -60,6 +65,25 @@ public partial class DictionaryEntryEditor : UserControl
         Scroll.ScrollToTop();
     }
 
+    internal void StartBatch(MaskingGroup group, GroupEntry[] originals, SessionKey key)
+    {
+        _loading = true;
+        if (!ReferenceEquals(Group, group)) _conditions.Clear();
+        Group = group;
+        Original = null;
+        _batch = originals;
+        Heading.Text = "一括編集";
+        Save.Content = $"{originals.Length:N0} 項目を保存";
+        ConditionFields.Visibility = TryPanel.Visibility = Visibility.Collapsed;
+        Term.Clear();
+        Example.Clear();
+        Editor.EditSavedRules(originals.Select(e => e.ToRule()).ToArray(), key);
+        _loading = false;
+        Visibility = Visibility.Visible;
+        Refresh();
+        Scroll.ScrollToTop();
+    }
+
     internal void End()
     {
         if (Group == null) return;
@@ -67,6 +91,7 @@ public partial class DictionaryEntryEditor : UserControl
         _loading = true;
         Group = null;
         Original = null;
+        _batch = [];
         _conditions.Clear();
         Example.Clear();
         Result.Text = "";
@@ -81,6 +106,11 @@ public partial class DictionaryEntryEditor : UserControl
     internal void FocusHeader()
     {
         Scroll.ScrollToTop();
+        if (IsBatch)
+        {
+            Editor.Methods.Focus();
+            return;
+        }
         Term.Focus();
         Term.SelectAll();
     }
@@ -111,21 +141,21 @@ public partial class DictionaryEntryEditor : UserControl
         _revision++;
         Result.Text = "";
         var draft = Draft();
-        MatchHelp.Text = draft.Match switch
+        MatchHelp.Text = IsBatch ? $"{_batch.Length:N0} 項目を選択中　語句・一致方法は維持" : draft.Match switch
         {
             HeaderMatch.Prefix => "この語句で始まるヘッダーに適用します。",
             HeaderMatch.Suffix => "この語句で終わるヘッダーに適用します。",
             HeaderMatch.Contains => "この語句を含むヘッダーに適用します。",
             _ => "この語句と同じヘッダーだけに適用します。"
         };
-        string? error = ValidateEntry(draft);
-        HasDraft = Original == null
+        string? error = IsBatch ? Editor.ValidationError : ValidateEntry(draft);
+        HasDraft = IsBatch ? Editor.SavedChanges : Original == null
             ? draft.Header.Length != 0 || draft.Match != HeaderMatch.Exact || draft.ToRule() != Rule.Unset
             : draft != Original;
         ChangedLabel.Visibility = HasDraft ? Visibility.Visible : Visibility.Collapsed;
         Save.IsEnabled = error == null && HasDraft;
         Save.ToolTip = error ?? (!HasDraft ? "変更はありません。" : "辞書に保存します（Ctrl+S）");
-        TryMatch.IsEnabled = error == null && Layout.IsValidHeader(Example.Text);
+        TryMatch.IsEnabled = !IsBatch && error == null && Layout.IsValidHeader(Example.Text);
         Message.Text = error ?? (draft.Method == Method.Keep ? "「保持」は元の値をそのまま出力します。" : "");
         Message.Visibility = Message.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         DraftChanged?.Invoke();
@@ -139,7 +169,9 @@ public partial class DictionaryEntryEditor : UserControl
 
     internal void RequestSave()
     {
-        if (Group != null && Save.IsEnabled) SaveRequested?.Invoke(Draft());
+        if (Group == null || !Save.IsEnabled) return;
+        if (IsBatch) BatchSaveRequested?.Invoke(_batch, Editor.SavedEdit);
+        else SaveRequested?.Invoke(Draft());
     }
 
     private async void TryCondition(object sender, RoutedEventArgs e)

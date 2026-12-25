@@ -14,12 +14,13 @@ public sealed class CsvWindowReader(Preview preview)
     {
         public long Size => 128L + Bytes.Length + Starts.Length * sizeof(int);
 
-        public string[] Cells(Encoding encoding, int first, int count)
+        public string[] Cells(Encoding encoding, int first, int count, int[]? columns)
         {
             var result = new string[count];
             for (int i = 0; i < count; i++)
             {
-                var field = Bytes.AsSpan(Starts[first + i], Starts[first + i + 1] - Starts[first + i]);
+                int index = first + (columns == null ? i : columns[i]);
+                var field = Bytes.AsSpan(Starts[index], Starts[index + 1] - Starts[index]);
                 if (!field.IsEmpty && field[^1] is (byte)',' or (byte)'\r' or (byte)'\n')
                 {
                     field = field[..^1];
@@ -40,11 +41,26 @@ public sealed class CsvWindowReader(Preview preview)
     // Only projected cells leave the worker. Releasing the file between requests
     // keeps the source replaceable and avoids retaining SMB handles in the UI.
     public T[] Read<T>(long first, int count, Func<long, string[], T> project, CancellationToken token = default,
-        int firstColumn = 0, int? columnCount = null)
+        int firstColumn = 0, int? columnCount = null) =>
+        ReadCore(first, count, project, token, firstColumn, columnCount ?? preview.Headers.Length - firstColumn, null);
+
+    // Project the viewport directly from cached offsets. A sparse selection such as
+    // columns 1 and 2048 does not decode, retain or transform the columns between them.
+    public T[] ReadColumns<T>(long first, int count, IReadOnlyList<int> columns,
+        Func<long, string[], T> project, CancellationToken token = default)
+    {
+        var selected = columns.ToArray();
+        if (selected.Length == 0 || selected.Length > preview.Headers.Length ||
+            selected.Any(i => (uint)i >= (uint)preview.Headers.Length))
+            throw new ArgumentOutOfRangeException(nameof(columns));
+        return ReadCore(first, count, project, token, 0, selected.Length, selected);
+    }
+
+    private T[] ReadCore<T>(long first, int count, Func<long, string[], T> project, CancellationToken token,
+        int firstColumn, int width, int[]? columns)
     {
         if (first < 1 || count < 0 || first - 1 > preview.Rows - count)
             throw new ArgumentOutOfRangeException(nameof(first));
-        int width = columnCount ?? preview.Headers.Length - firstColumn;
         if (firstColumn < 0 || width < 1 || firstColumn > preview.Headers.Length - width)
             throw new ArgumentOutOfRangeException(nameof(firstColumn));
         token.ThrowIfCancellationRequested();
@@ -66,7 +82,7 @@ public sealed class CsvWindowReader(Preview preview)
                 while (offset < _index.Pages[number].Rows && i < count)
                 {
                     token.ThrowIfCancellationRequested();
-                    var values = page.Cells(encoding, offset * preview.Headers.Length + firstColumn, width);
+                    var values = page.Cells(encoding, offset * preview.Headers.Length + firstColumn, width, columns);
                     result[i] = project(first + i, values);
                     offset++;
                     i++;

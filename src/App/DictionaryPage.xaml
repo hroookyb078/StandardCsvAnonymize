@@ -10,6 +10,10 @@
                         ToolTipService.ShowOnDisabled="True"/>
             </StackPanel>
             <TextBlock Text="マスキング辞書" Style="{StaticResource Heading}" FontSize="21"/>
+            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="18,0,8,0"
+                     Visibility="{Binding Visibility, ElementName=Details}">
+                <app:ColumnFilters x:Name="FilterBar"/>
+            </Viewbox>
         </DockPanel>
         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Note}" Margin="0,9,0,0"
                    Text="ヘッダー・固定値・置換パターン・理由は平文で保存されます。個人情報や秘密鍵を入力せず、共有前に内容をご確認ください。"/>
@@ -30,7 +34,7 @@
                     <StackPanel DockPanel.Dock="Top" Margin="10,0,10,8">
                         <TextBlock Text="辞書一覧" Style="{StaticResource Heading}" Margin="0,0,0,8"/>
                         <Grid>
-                            <TextBox x:Name="Find" TextChanged="FilterNames" MaxLength="80" AutomationProperties.Name="辞書名で検索"/>
+                            <TextBox x:Name="Find" ToolTip="名前で検索（Ctrl+Shift+F）" TextChanged="FilterNames" MaxLength="80" AutomationProperties.Name="辞書名で検索"/>
                             <TextBlock Text="辞書名で検索" Margin="9,0" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
@@ -75,22 +79,26 @@
                         <DockPanel DockPanel.Dock="Top" Margin="10,0,10,10">
                             <Button DockPanel.Dock="Right" x:Name="WorkButton" Content="CSV 処理へ" ToolTip="辞書を選択したまま CSV 処理に戻ります"/>
                             <StackPanel Margin="0,0,6,0">
-                                <TextBlock x:Name="NameLabel" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <DockPanel>
+                                    <TextBlock x:Name="FilteredCount" DockPanel.Dock="Right" Margin="6,0,0,0" Style="{StaticResource Note}"
+                                               Foreground="{StaticResource Accent}" AutomationProperties.LiveSetting="Polite" TextWrapping="NoWrap"/>
+                                    <TextBlock x:Name="NameLabel" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                </DockPanel>
                                 <TextBlock x:Name="Summary" Style="{StaticResource Note}" Margin="0,3,0,0"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="10,0,10,8">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
                                 <Button x:Name="AddEntry" Content="項目を追加" Padding="9,4" Style="{StaticResource Primary}"
-                                        ToolTip="CSV を開かずにヘッダーの条件と処理方法を登録します"/>
+                                        ToolTip="CSV を開かずにヘッダーの条件と処理方法を登録します（Ctrl+N）"/>
                                 <Button x:Name="EditEntry" Content="編集" Padding="9,4" Margin="5,0" IsEnabled="False"
-                                        ToolTip="選択項目を編集します（ダブルクリック、Enter または F2）"/>
+                                        ToolTip="選択項目を編集します（Enter または F2）。Ctrl・Shift キーで複数選択できます。"/>
                                 <Button x:Name="RemoveEntry" Content="削除" Padding="9,4" Foreground="#AA3125" IsEnabled="False"
                                         ToolTip="選んだ一致条件だけを辞書から削除します"/>
                             </StackPanel>
                             <TextBlock Text="検索" Style="{StaticResource Note}" Margin="0,0,6,0"/>
-                            <TextBox x:Name="Search" TextChanged="FilterEntries" MaxLength="1024" AutomationProperties.Name="辞書のヘッダーを検索" ToolTip="登録したヘッダー・語句を検索"/>
+                            <TextBox x:Name="Search" MaxLength="1024" AutomationProperties.Name="辞書のヘッダーを検索" ToolTip="登録したヘッダー・語句を検索（Ctrl+F）"/>
                         </DockPanel>
                         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="10,0,10,8"
                                    Text="優先順　完全一致 → 前方一致 → 後方一致 → 部分一致"
@@ -102,7 +110,7 @@
                             <Button x:Name="DeleteButton" Padding="9,5" Content="辞書を削除" Foreground="#AA3125" DockPanel.Dock="Right"/>
                         </DockPanel>
                         <Grid>
-                            <DataGrid x:Name="Entries" ScrollViewer.ScrollChanged="EntriesResized" Style="{StaticResource Table}" SelectionMode="Single" SelectionChanged="SelectEntry"
+                            <app:ManagementTable x:Name="Entries" ScrollViewer.ScrollChanged="EntriesResized" Style="{StaticResource Table}" SelectionMode="Extended" SelectionUnit="FullRow" SelectionChanged="SelectEntry"
                                       MouseDoubleClick="OpenEntry" PreviewKeyDown="EntryKey"
                                       AutomationProperties.Name="辞書に登録されている項目">
                                 <DataGrid.Columns>
@@ -112,7 +120,7 @@
                                     <DataGridTextColumn x:Name="ParameterColumn" Header="パラメーター" Binding="{Binding Parameter}" Width="1.4*" MinWidth="82" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="ReasonColumn" Header="設定の理由・考え方" Binding="{Binding Reason}" Width="1.05*" MinWidth="138" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </app:ManagementTable>
                             <TextBlock x:Name="NoEntries" Style="{StaticResource Note}" Margin="20,42,20,0" TextAlignment="Center" FontSize="14"/>
                         </Grid>
                     </DockPanel>

@@ -23,7 +23,7 @@
         </StackPanel>
         <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="0,0,6,0">
-                <Grid>
+                <Grid x:Name="ConditionFields">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition/>
                         <ColumnDefinition Width="110"/>
@@ -41,7 +41,7 @@
                 <TextBlock x:Name="MatchHelp" Style="{StaticResource Note}" Margin="0,5,0,2"
                            ToolTip="英字の大小、全角・半角、空白を区別します。"/>
                 <app:RuleEditor x:Name="Editor"/>
-                <Border Background="{StaticResource Canvas}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
+                <Border x:Name="TryPanel" Background="{StaticResource Canvas}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
                     <StackPanel>
                         <TextBlock Style="{StaticResource FieldLabel}" Text="照合を試す（保存されません）" Margin="0,0,0,6"/>
                         <DockPanel>

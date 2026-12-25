@@ -75,10 +75,9 @@ public partial class MainWindow
     private void BuildTable(int? selectNumber = null)
     {
         _changing = true;
-        bool pending = OnlyPending.IsChecked == true, masked = OnlyMasked.IsChecked == true, kept = OnlyKept.IsChecked == true;
-        var filtered = _work.Fields.Where(f =>
-            (OnlyPersonal.IsChecked != true || f.Personal) &&
-            ((!pending && !masked && !kept) || (pending && f.Pending) || (masked && f.Masked) || (kept && f.Keep)) &&
+        var filter = new ColumnFilter(OnlyPending.IsChecked == true, OnlyPersonal.IsChecked == true,
+            OnlyMasked.IsChecked == true, OnlyKept.IsChecked == true);
+        var filtered = _work.Fields.Where(f => filter.Matches(f) &&
             f.Setting.Header.Contains(Search.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
         Fields.ItemsSource = filtered;
         var selected = filtered.FirstOrDefault(f => f.Number >= (selectNumber ?? 1)) ?? filtered.LastOrDefault();

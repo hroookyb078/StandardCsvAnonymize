@@ -107,7 +107,7 @@ public sealed class PreviewTable : Canvas
         for (int c = view.StartColumn; c <= view.EndColumn; c++)
         {
             double x = view.X(c), width = view.Width(c);
-            Place(0, c, x, width, $"{c + 1}. {fields[c].Header}");
+            Place(0, c, x, width, $"{fields[c].Number}. {fields[c].Header}");
             Grip(grip++, c, x + width);
             for (long row = view.First; row <= view.Last; row++)
                 Place(row, c, x, width, frame?.Value(row, c, masked) ?? "…");

@@ -22,7 +22,21 @@
                 <TextBlock x:Name="OriginText" Style="{StaticResource Note}" Margin="0,4,0,0"/>
                 <DockPanel Margin="0,7,0,0">
                     <TextBlock Text="処理方法" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="Methods" SelectedValuePath="Value" SelectionChanged="MethodChanged" AutomationProperties.Name="処理方法"/>
+                    <Grid>
+                        <ComboBox x:Name="Methods" SelectedValuePath="Value" SelectionChanged="MethodChanged" AutomationProperties.Name="処理方法"/>
+                        <TextBlock IsHitTestVisible="False" Text="混在（変更なし）" Margin="9,0,24,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedIndex, ElementName=Methods}" Value="-1">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
                 </DockPanel>
                 <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="0,7,0,0"/>
                 <StackPanel x:Name="CharacterBox">

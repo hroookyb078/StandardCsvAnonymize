@@ -26,32 +26,34 @@ public partial class LibraryPage : UserControl
 
     private LayoutView[] _all = [];
     private LayoutView? _current;
-    private ColumnView? _row;
+    private ColumnView[] _rows = [];
     private bool _loaded;
     private bool _syncing;
     private bool _stale;
     private Layout? Selected => _current?.Layout;
     internal SessionKey Session { private get; set; } = null!;
     internal Func<bool> ConfirmDiscard { private get; set; } = null!;
-    internal event Action<Layout, int, Rule>? SaveRequested;
-    internal bool HasDraft => _stale || (_row != null && Editor.CurrentRule != _row.Column.ToRule());
+    internal event Action<Layout, int[], RuleEdit>? SaveRequested;
+    internal bool HasDraft => _stale || (_rows.Length > 0 && Editor.SavedChanges);
 
     public LibraryPage()
     {
         InitializeComponent();
         ManagementPanes.Configure(Panes, NamesSplitter, EditorSplitter);
+        FilterBar.ConfigureManagement(Search, Columns, dictionary: false);
+        FilterBar.Changed += () => { if (!_syncing && !HasDraft) ShowColumns(); };
         Editor.ConfigureForSavedRules(allowUnset: true);
         Editor.DraftChanged += UpdateActions;
     }
 
-    internal void Populate(LayoutView[] items, string warning, bool loaded, Guid? select = null, int? savedIndex = null)
+    internal void Populate(LayoutView[] items, string warning, bool loaded, Guid? select = null, int[]? savedIndices = null)
     {
         _all = items;
         _loaded = loaded;
         Warning.Text = warning;
         Warning.Visibility = warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         // When storage falls back, keep the draft readable but never redirect it to another folder.
-        if (savedIndex == null && HasDraft)
+        if (savedIndices == null && HasDraft)
         {
             _stale = true;
             UpdateActions();
@@ -60,11 +62,11 @@ public partial class LibraryPage : UserControl
         _syncing = true;
         try
         {
-            if (select != null && savedIndex == null) Find.Clear();
+            if (select != null && savedIndices == null) Find.Clear();
         }
         finally { _syncing = false; }
-        ShowList(select ?? Selected?.Id, savedIndex);
-        if (savedIndex != null) Columns.Focus();
+        ShowList(select ?? Selected?.Id, savedIndices);
+        if (savedIndices != null) Columns.Focus();
     }
 
     private void FilterNames(object sender, TextChangedEventArgs e)
@@ -72,7 +74,7 @@ public partial class LibraryPage : UserControl
         if (!_syncing && !HasDraft) ShowList(Selected?.Id);
     }
 
-    private void ShowList(Guid? select, int? index = null)
+    private void ShowList(Guid? select, int[]? indices = null)
     {
         var visible = _all.Where(v => v.Name.Contains(Find.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
         _syncing = true;
@@ -86,7 +88,7 @@ public partial class LibraryPage : UserControl
         Count.Text = $"{visible.Length:N0} / {_all.Length:N0} 件";
         NoNames.Text = _all.Length == 0 ? "登録なし" : "該当なし";
         NoNames.Visibility = visible.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Display(index);
+        Display(indices);
     }
 
     private void Choose(object sender, SelectionChangedEventArgs e)
@@ -106,7 +108,7 @@ public partial class LibraryPage : UserControl
         Display();
     }
 
-    private void Display(int? index = null)
+    private void Display(int[]? indices = null)
     {
         var previous = Selected?.Id;
         _current = List.SelectedItem as LayoutView;
@@ -118,30 +120,27 @@ public partial class LibraryPage : UserControl
         Summary.Text = layout == null ? "" :
             $"{layout.Columns.Length:N0} 列　保持 {layout.Columns.Count(c => c.Method == Method.Keep):N0}　" +
             $"未設定 {layout.Columns.Count(c => c.Method == Method.Unset):N0}　承認待ち {layout.Columns.Count(c => c.RequiresApproval == true):N0}";
-        _syncing = true;
-        try
+        if (previous != layout?.Id)
         {
-            if (previous != layout?.Id) Search.Clear();
+            FilterBar.ClearCandidates();
+            FilterBar.Reset(notify: false);
         }
-        finally { _syncing = false; }
-        ShowColumns(index);
+        ShowColumns(indices);
     }
 
-    private void FilterEntries(object sender, TextChangedEventArgs e)
-    {
-        if (!_syncing && !HasDraft) ShowColumns();
-    }
+    internal bool Shortcut(Key key, ModifierKeys modifiers) =>
+        ManagementPanes.Shortcut(key, modifiers, Find, Search, Columns, FilterBar);
 
-    private void ShowColumns(int? index = null)
+    private void ShowColumns(int[]? indices = null)
     {
-        var rows = (Selected?.Columns ?? []).Where(c => c.Header.Contains(Search.Text, StringComparison.OrdinalIgnoreCase))
+        var rows = (Selected?.Columns ?? []).Where(c => FilterBar.Matches(c.Header, c.Method, c.RequiresApproval == true))
             .Select(c => new ColumnView(c)).ToArray();
         _syncing = true;
         try
         {
             Columns.ItemsSource = rows;
-            Columns.SelectedItem = rows.FirstOrDefault(r => r.Column.Index == index);
-            if (Columns.SelectedItem != null) Columns.ScrollIntoView(Columns.SelectedItem);
+            var selected = indices?.ToHashSet();
+            Columns.SelectRows(selected == null ? [] : rows.Where(r => selected.Contains(r.Column.Index)).ToArray());
         }
         finally { _syncing = false; }
         NoEntries.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -154,11 +153,7 @@ public partial class LibraryPage : UserControl
         if (HasDraft && !ConfirmDiscard())
         {
             _syncing = true;
-            try
-            {
-                Columns.SelectedItem = _row;
-                if (_row != null) Columns.ScrollIntoView(_row);
-            }
+            try { Columns.SelectRows(_rows); }
             finally { _syncing = false; }
             return;
         }
@@ -167,11 +162,19 @@ public partial class LibraryPage : UserControl
 
     private void LoadRow()
     {
-        _row = Columns.SelectedItem as ColumnView;
-        EditForm.Visibility = _row == null ? Visibility.Collapsed : Visibility.Visible;
-        EditHint.Visibility = _row == null ? Visibility.Visible : Visibility.Collapsed;
-        ColumnTitle.Text = _row == null ? "" : $"{_row.Number}.  {_row.Header}";
-        Editor.EditSavedRule(_row?.Column.ToRule() ?? Rule.Unset, Session);
+        _rows = Columns.SelectedItems.Cast<ColumnView>().OrderBy(r => r.Column.Index).ToArray();
+        EditForm.Visibility = _rows.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        EditHint.Visibility = _rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EditTitle.Text = _rows.Length > 1 ? "一括編集" : "項目を編集";
+        Save.Content = _rows.Length > 1 ? $"{_rows.Length:N0} 列を保存" : "変更を保存";
+        ColumnTitle.Text = _rows.Length switch
+        {
+            0 => "",
+            1 => $"{_rows[0].Number}.  {_rows[0].Header}",
+            _ => $"{_rows.Length:N0} 列を選択中　ヘッダー・列順は維持"
+        };
+        Editor.EditSavedRules(_rows.Select(r => r.Column.ToRule()).ToArray(), Session);
+        FilterBar.ShowCount(FilteredCount, Columns.Items.Count, Selected?.Columns.Length ?? 0, _rows.Length);
         Scroll.ScrollToTop();
         UpdateActions();
     }
@@ -180,7 +183,8 @@ public partial class LibraryPage : UserControl
     {
         bool dirty = HasDraft;
         List.IsEnabled = Columns.IsEnabled = !_stale;
-        EditEntry.IsEnabled = _row != null && !_stale;
+        EditEntry.IsEnabled = _rows.Length != 0 && !_stale;
+        FilterBar.IsEnabled = !dirty;
         Find.IsReadOnly = Search.IsReadOnly = dirty;
         ImportButton.IsEnabled = RefreshButton.IsEnabled = !dirty;
         CopyButton.IsEnabled = RenameButton.IsEnabled = ExportButton.IsEnabled = DeleteButton.IsEnabled =
@@ -189,12 +193,13 @@ public partial class LibraryPage : UserControl
         UseButton.ToolTip = dirty ? "編集中の項目を保存または取り消してください。" :
             _loaded ? "選択したレイアウトを開いている CSV に適用します。" : "先に CSV を開いてください。";
         ChangedLabel.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
-        Approval.Visibility = _row?.Column.RequiresApproval == true && Editor.CurrentRule.Method != Method.Unset
+        Approval.Visibility = _rows.Any(r => r.Column.RequiresApproval == true) &&
+            (!Editor.SavedEdit.ApplyMethod || Editor.CurrentRule.Method != Method.Unset)
             ? Visibility.Visible : Visibility.Collapsed;
         string? error = _stale ? "保存先が変わりました。入力内容を控え、取り消してからレイアウトを選び直してください。" :
             Editor.ValidationError;
         Save.IsEnabled = dirty && error == null;
-        Save.ToolTip = error ?? (dirty ? "この列の設定をレイアウトに保存します（Ctrl+S）" : "変更はありません。");
+        Save.ToolTip = error ?? (dirty ? "選択した列の設定をレイアウトに保存します（Ctrl+S）" : "変更はありません。");
         Message.Text = error ?? (Editor.CurrentRule.Method == Method.Keep ? "「保持」は元の値をそのまま出力します。" : "");
         Message.Visibility = Message.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -225,15 +230,15 @@ public partial class LibraryPage : UserControl
 
     internal void RequestSave()
     {
-        if (Selected != null && _row != null && Save.IsEnabled)
-            SaveRequested?.Invoke(Selected, _row.Column.Index, Editor.CurrentRule);
+        if (Selected != null && _rows.Length > 0 && Save.IsEnabled)
+            SaveRequested?.Invoke(Selected, _rows.Select(r => r.Column.Index).ToArray(), Editor.SavedEdit);
     }
 
     private void Commit(object sender, RoutedEventArgs e) => RequestSave();
 
     private void FocusEntry(object sender, RoutedEventArgs e)
     {
-        if (_row == null) return;
+        if (_rows.Length == 0) return;
         Scroll.ScrollToTop();
         Editor.Methods.Focus();
     }
@@ -241,14 +246,14 @@ public partial class LibraryPage : UserControl
     private void OpenEntry(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject target ||
-            ItemsControl.ContainerFromElement(Columns, target) is not DataGridRow row || row.Item != Columns.SelectedItem) return;
+            ItemsControl.ContainerFromElement(Columns, target) is not DataGridRow row || !row.IsSelected) return;
         e.Handled = true;
         FocusEntry(sender, e);
     }
 
     private void EntryKey(object sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Enter or Key.F2) || Keyboard.Modifiers != ModifierKeys.None || _row == null) return;
+        if (e.Key is not (Key.Enter or Key.F2) || Keyboard.Modifiers != ModifierKeys.None || _rows.Length == 0) return;
         e.Handled = true;
         FocusEntry(sender, e);
     }

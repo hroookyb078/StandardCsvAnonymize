@@ -156,7 +156,20 @@ public partial class MainWindow
         });
     }
 
-    private async void SaveDictionaryEntry(GroupEntry entry)
+    private void SaveDictionaryEntry(GroupEntry entry)
+    {
+        var original = DictionaryPanel.EntryEditor.Original;
+        SaveDictionaryRules([entry], group => group.SaveEntry(entry, original), original == null);
+    }
+
+    private void SaveDictionaryBatch(GroupEntry[] originals, RuleEdit edit)
+    {
+        if (CurrentGroup is { } current && ReferenceEquals(current, DictionaryPanel.EntryEditor.Group) &&
+            !ConfirmBatch($"辞書「{current.Name}」", originals.Length, edit)) return;
+        SaveDictionaryRules(originals, group => group.EditEntries(originals, edit), false);
+    }
+
+    private async void SaveDictionaryRules(GroupEntry[] targets, Func<MaskingGroup, MaskingGroup> apply, bool adding)
     {
         var panel = DictionaryPanel.EntryEditor;
         // A fallback must never redirect an open editor to a different file.
@@ -165,20 +178,19 @@ public partial class MainWindow
             panel.Failure("辞書または保存先が変わりました。入力内容を控え、取り消してから辞書を選び直してください。");
             return;
         }
-        var original = panel.Original;
         await Execute("辞書の項目を保存中", async (_, _) =>
         {
             var store = GroupFiles;
             var updated = await _storage.WriteAsync(_settings.LayoutFolder, () =>
             {
-                var result = group.SaveEntry(entry, original);
+                var result = apply(group);
                 store.Save(result, group);
                 return result;
             });
             CurrentGroup = updated;
             _work.DictionaryChanged(updated);
-            DictionaryPanel.SelectSaved(updated, entry);
-            Status.Text = $"辞書の項目を{(original == null ? "追加" : "変更")}しました。現在の列設定は変更していません。";
+            DictionaryPanel.SelectSaved(updated, targets);
+            Status.Text = $"辞書の {targets.Length:N0} 項目を{(adding ? "追加" : "変更")}しました。現在の列設定は変更していません。";
         }, loading: true);
         if (panel.HasDraft)
             panel.Failure("項目は未保存です。入力内容を確認してください。");
@@ -241,31 +253,48 @@ public partial class MainWindow
         });
     }
 
+    private void OpenGroupUpdateOptions(object sender, RoutedEventArgs e)
+    {
+        var menu = SaveGroupOptions.ContextMenu!;
+        menu.PlacementTarget = SaveGroupOptions;
+        menu.IsOpen = true;
+    }
+
     private async void SaveGroupClick(object sender, RoutedEventArgs e)
     {
         if (CurrentGroup is not { } group || Editor.HasDraft || !_work.Loaded) return;
+        bool maskedOnly = sender == SaveMaskedOnly;
+        if (maskedOnly && !_work.Fields.Any(f => f.MaskConfirmed))
+        {
+            Status.Text = "確定済みのマスキング列がありません。辞書は変更していません。";
+            return;
+        }
+        string scope = maskedOnly ? "確定済みのマスキング列のみを保存します。保持は除外します。" :
+            "保持を含む確定済みの設定を保存します。";
         await Execute("辞書を更新中", async (_, _) =>
         {
             var store = GroupFiles;
             await _storage.ReadAsync(_settings.LayoutFolder, () => store.CheckCurrent(group));
-            var updated = group.Merge(_work.Plan(), _dialogs.Resolve);
+            var updated = group.Merge(_work.Plan(), _dialogs.Resolve, maskedOnly);
             if (updated == null) { Status.Text = "更新を取り消しました。辞書は変更していません。"; return; }
             if (updated == group)
             {
                 _work.GroupSaved(group);
-                Status.Text = "追加・変更する項目はありません。";
+                Status.Text = maskedOnly ? "追加・変更するマスキング項目はありません。保持は除外しました。" :
+                    "追加・変更する項目はありません。";
                 return;
             }
             int added = updated.Entries.Length - group.Entries.Length;
             int changed = group.Entries.Zip(updated.Entries).Count(pair => pair.First != pair.Second);
             if (!Confirm($"「{group.Name}」の完全一致の設定を {added} 項目追加、{changed} 項目更新します。\n" +
                 "前方・後方・部分一致の設定は変更しません。\n" +
-                "保持を含む確定済みの設定を保存します。ヘッダー・固定値・設定の理由に個人情報や秘密鍵がないことを確認しましたか？",
+                scope + "\nヘッダー・固定値・設定の理由に個人情報や秘密鍵がないことを確認しましたか？",
                 "辞書更新")) return;
             await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(updated, group));
             CurrentGroup = updated;
             _work.GroupSaved(updated);
-            Status.Text = $"辞書を保存しました。追加 {added} 項目、更新 {changed} 項目。レイアウトは変更していません。";
+            Status.Text = (maskedOnly ? "マスキングのみ辞書に保存しました。" : "辞書を保存しました。") +
+                $"追加 {added} 項目、更新 {changed} 項目。レイアウトは変更していません。";
         });
     }
 

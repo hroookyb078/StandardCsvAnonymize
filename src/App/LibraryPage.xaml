@@ -9,6 +9,10 @@
                 <Button x:Name="ImportButton" Content="インポート" Style="{StaticResource Primary}" Click="Import"/>
             </StackPanel>
             <TextBlock Text="レイアウト管理" Style="{StaticResource Heading}" FontSize="21"/>
+            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="18,0,8,0"
+                     Visibility="{Binding Visibility, ElementName=Details}">
+                <app:ColumnFilters x:Name="FilterBar"/>
+            </Viewbox>
         </DockPanel>
         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Note}" Margin="0,9,0,0"
                    Text="ヘッダー・固定値・置換パターン・理由は平文で保存されます。個人情報や秘密鍵を入力せず、共有前に内容をご確認ください。"/>
@@ -30,7 +34,7 @@
                     <StackPanel DockPanel.Dock="Top" Margin="10,0,10,8">
                         <TextBlock Text="レイアウト一覧" Style="{StaticResource Heading}" Margin="0,0,0,8"/>
                         <Grid>
-                            <TextBox x:Name="Find" TextChanged="FilterNames" MaxLength="80" AutomationProperties.Name="名前で検索"/>
+                            <TextBox x:Name="Find" ToolTip="名前で検索（Ctrl+Shift+F）" TextChanged="FilterNames" MaxLength="80" AutomationProperties.Name="名前で検索"/>
                             <TextBlock Text="名前で検索" Margin="9,0" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
@@ -79,16 +83,20 @@
                             <Button DockPanel.Dock="Right" x:Name="UseButton" Content="CSV に適用" Click="Use"
                                     ToolTipService.ShowOnDisabled="True"/>
                             <StackPanel Margin="0,0,6,0">
-                                <TextBlock x:Name="NameLabel" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <DockPanel>
+                                    <TextBlock x:Name="FilteredCount" DockPanel.Dock="Right" Margin="6,0,0,0" Style="{StaticResource Note}"
+                                               Foreground="{StaticResource Accent}" AutomationProperties.LiveSetting="Polite" TextWrapping="NoWrap"/>
+                                    <TextBlock x:Name="NameLabel" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                </DockPanel>
                                 <TextBlock x:Name="Summary" Style="{StaticResource Note}" Margin="0,3,0,0"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="10,0,10,8">
                             <Button x:Name="EditEntry" DockPanel.Dock="Right" Content="編集" Padding="12,4" Margin="8,0,0,0"
-                                    Click="FocusEntry" ToolTip="選択列を編集します（ダブルクリック、Enter または F2）"/>
+                                    Click="FocusEntry" ToolTip="選択列を編集します（Enter または F2）。Ctrl・Shift キーで複数選択できます。"/>
                             <TextBlock Text="ヘッダー検索" Style="{StaticResource Note}" Margin="0,0,6,0"/>
-                            <TextBox x:Name="Search" TextChanged="FilterEntries" MaxLength="1024" AutomationProperties.Name="レイアウトのヘッダーを検索"/>
+                            <TextBox x:Name="Search" MaxLength="1024" ToolTip="ヘッダーを検索（Ctrl+F）" AutomationProperties.Name="レイアウトのヘッダーを検索"/>
                         </DockPanel>
                         <DockPanel DockPanel.Dock="Bottom" Margin="10,9,10,0" LastChildFill="False">
                             <Button Content="複製" x:Name="CopyButton" Padding="9,5" Click="Copy"/>
@@ -98,8 +106,8 @@
                                     ToolTip="選択したレイアウトを削除します" Click="Delete"/>
                         </DockPanel>
                         <Grid>
-                            <DataGrid x:Name="Columns" ScrollViewer.ScrollChanged="EntriesResized" Style="{StaticResource Table}"
-                                      SelectionMode="Single" SelectionChanged="SelectEntry" MouseDoubleClick="OpenEntry"
+                            <app:ManagementTable x:Name="Columns" ScrollViewer.ScrollChanged="EntriesResized" Style="{StaticResource Table}"
+                                      SelectionMode="Extended" SelectionUnit="FullRow" SelectionChanged="SelectEntry" MouseDoubleClick="OpenEntry"
                                       PreviewKeyDown="EntryKey" AutomationProperties.Name="保存済みの列設定">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn x:Name="NumberColumn" Header="No." Binding="{Binding Number}" Width="56">
@@ -120,9 +128,9 @@
                                     <DataGridTextColumn x:Name="ParameterColumn" Header="パラメーター" Binding="{Binding Parameter}" Width="1.4*" MinWidth="82" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="ReasonColumn" Header="設定の理由・考え方" Binding="{Binding Reason}" Width="1.05*" MinWidth="138" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </app:ManagementTable>
                             <TextBlock x:Name="NoEntries" Style="{StaticResource Note}" Margin="20,42,20,0" TextAlignment="Center"
-                                       FontSize="14" Text="該当するヘッダーがありません。"/>
+                                       FontSize="14" Text="条件に合う項目がありません。"/>
                         </Grid>
                     </DockPanel>
                 </Grid>
@@ -132,12 +140,12 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
                         <TextBlock x:Name="ChangedLabel" Style="{StaticResource Note}" DockPanel.Dock="Right"
                                    Foreground="{StaticResource Alert}" Text="● 未保存" Visibility="Collapsed"/>
-                        <TextBlock Style="{StaticResource Heading}" Text="項目を編集"/>
+                        <TextBlock Style="{StaticResource Heading}" x:Name="EditTitle" Text="項目を編集"/>
                     </DockPanel>
                     <Grid>
                         <StackPanel x:Name="EditHint">
                             <TextBlock Style="{StaticResource Note}" FontSize="13" Margin="0,0,0,16"
-                                       Text="中央の一覧で列を選ぶと、処理方法・パラメーター・設定の理由を編集できます。"/>
+                                       Text="中央の一覧で列を選びます。Ctrl・Shift キーで複数選択、Ctrl+A で表示中の全列を一括編集できます。"/>
                             <Border Background="{StaticResource Canvas}" CornerRadius="6" Padding="12,10">
                                 <StackPanel>
                                     <TextBlock Text="レイアウトの編集" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>

@@ -194,6 +194,7 @@ public sealed class Workspace : INotifyPropertyChanged, IDisposable
     internal SessionKey Key { get; } = new();
     public void Dispose() => Key.Dispose();
     private PersonalNames _names = new(PersonalNames.Defaults);
+    internal PersonalNames Names => _names;
     public void ConfigureNames(PersonalTerm[]? names)
     {
         _names = new(names ?? PersonalNames.Defaults);

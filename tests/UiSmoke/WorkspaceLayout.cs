@@ -65,6 +65,14 @@ internal static partial class Program
         await render("folder-small");
         Check(w.Folders.ActualWidth < resized && w.Document.ActualWidth >= 703, "Constrain pane in minimum size");
         CheckWorkspaceLayout(w);
+        w.CompareTab.IsChecked = true;
+        w.PreviewPanel.FilterBar.OnlyPersonal.IsChecked = true;
+        await render("folder-compare-small");
+        CheckPreviewToolbar(w.PreviewPanel);
+        Check(w.PreviewPanel.Position.Capacity >= 2 && w.PreviewPanel.Position.Columns == 4,
+            "Folder mode keeps the same two comparison rows and candidate columns");
+        w.PreviewPanel.FilterBar.Reset();
+        w.FieldsTab.IsChecked = true;
         w.Width = 1240;
         w.Height = 820;
         await render();

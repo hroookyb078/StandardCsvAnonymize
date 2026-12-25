@@ -16,6 +16,7 @@ public partial class PreviewView : UserControl
     private StorageAccess _storage = null!;
     private Preview? _data;
     private CsvWindowReader? _reader;
+    private FieldView[] _allFields = [];
     private FieldView[] _fields = [];
     private PreviewMode _mode;
     private PreviewFrame? _frame;
@@ -28,6 +29,7 @@ public partial class PreviewView : UserControl
     public PreviewView()
     {
         InitializeComponent();
+        FilterBar.Changed += FilterColumns;
         foreach (var table in new[] { Table, Bottom })
         {
             table.Selected += (row, column) =>
@@ -55,7 +57,7 @@ public partial class PreviewView : UserControl
         var data = workspace?.Data;
         _storage = storage;
         _mode = mode;
-        _fields = workspace?.Fields ?? [];
+        _allFields = workspace?.Fields ?? [];
         _draft = draft;
         _failed = false;
         _warning = null;
@@ -68,7 +70,9 @@ public partial class PreviewView : UserControl
             _wheelRemainder = 0;
             _data = data;
             _reader = workspace?.Reader;
-            Position.Reset(data?.Rows ?? 0, _fields.Length);
+            FilterBar.Reset(notify: false);
+            Position.Reset(data?.Rows ?? 0, _allFields.Length);
+            _fields = _allFields;
             HeaderInput.Clear();
             RowInput.Clear();
             _matches = [];
@@ -80,7 +84,47 @@ public partial class PreviewView : UserControl
         UpperLabel.Visibility = LowerPanel.Visibility = compare ? Visibility.Visible : Visibility.Collapsed;
         LowerRow.Height = compare ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         AutomationProperties.SetName(Table, mode == PreviewMode.Masked ? "変換後の表" : "元データの表");
-        RowInput.IsEnabled = Go.IsEnabled = data.Rows > 0;
+        ProjectColumns();
+    }
+
+    // The folder pane can leave only 704 DIPs for the document. Shorten
+    // navigation labels at that width without taking a row from either table.
+    private void FitToolbar(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        bool compact = e.NewSize.Width < 825;
+        RowLabel.Text = compact ? "行" : "行番号";
+        RowInput.Width = compact ? 76 : 105;
+        SearchLabel.Text = compact ? "列" : "列を検索";
+        Previous.Content = compact ? "前" : "前へ";
+        Next.Content = compact ? "次" : "次へ";
+        Previous.Padding = Next.Padding = new Thickness(compact ? 6 : 10, 3, compact ? 6 : 10, 3);
+        FilterLabel.Visibility = e.NewSize.Width < 930 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void FilterColumns()
+    {
+        Cancel();
+        _frame = null;
+        _warning = null;
+        _failed = false;
+        Notice.Visibility = Visibility.Collapsed;
+        Table.Clear();
+        Bottom.Clear();
+        ProjectColumns();
+    }
+
+    private void ProjectColumns()
+    {
+        var filter = FilterBar.Value;
+        var visible = filter == default ? _allFields : _allFields.Where(filter.Matches).ToArray();
+        bool changed = !_fields.Select(f => f.Number).SequenceEqual(visible.Select(f => f.Number));
+        _fields = visible;
+        Position.Project(visible.Select(f => f.Number - 1).ToArray());
+        if (changed) SearchHeaders();
+        RowInput.IsEnabled = Go.IsEnabled = Position.Total > 0 && visible.Length != 0;
+        ColumnCount.Text = filter == default ? "" :
+            $"{visible.Length:N0} / {_allFields.Length:N0} 列を表示　出力対象は全列です";
         Schedule();
     }
 
@@ -122,7 +166,7 @@ public partial class PreviewView : UserControl
             Vertical.Maximum = Position.MaxTop - 1;
             Vertical.ViewportSize = Vertical.LargeChange = Position.Capacity;
             Vertical.Value = Position.First - 1;
-            Vertical.IsEnabled = Vertical.Maximum > 0;
+            Vertical.IsEnabled = Position.Columns > 0 && Vertical.Maximum > 0;
             Horizontal.Maximum = Position.MaxLeft;
             Horizontal.ViewportSize = Horizontal.LargeChange = Position.ViewWidth;
             Horizontal.Value = Position.Left;
@@ -134,7 +178,8 @@ public partial class PreviewView : UserControl
     private void Draw()
     {
         string rows = Position.Total == 0 ? "0 行" : $"{Position.First:N0}～{Position.Last:N0} / {Position.Total:N0} 行";
-        Range.Text = $"{rows}　　{Position.StartColumn + 1:N0}～{Position.EndColumn + 1:N0} / {Position.Columns:N0} 列";
+        Range.Text = Position.Columns == 0 ? "表示列なし" :
+            $"{rows}　　{Position.StartColumn + 1:N0}～{Position.EndColumn + 1:N0} / {Position.Columns:N0} 列";
         Table.Draw(Position, _fields, _frame, _mode == PreviewMode.Masked);
         if (_mode == PreviewMode.Compare) Bottom.Draw(Position, _fields, _frame, true);
     }
@@ -157,13 +202,14 @@ public partial class PreviewView : UserControl
         Position.Resize(Table.ActualWidth, height);
         UpdateBars();
         Cancel();
-        if (Position.Total == 0)
+        if (Position.Columns == 0 || Position.Total == 0)
         {
-            NoticeText.Text = "ヘッダーのみの CSV です。データ行はありません。";
+            NoticeText.Text = Position.Columns == 0 ? "条件に合う列がありません。絞り込みを解除してください。" :
+                "ヘッダーのみの CSV です。データ行はありません。";
             Retry.Visibility = Visibility.Collapsed;
             Notice.Visibility = Visibility.Visible;
         }
-        if (Position.Total == 0 || _failed || _frame?.Covers(Position) == true)
+        if (Position.Columns == 0 || Position.Total == 0 || _failed || _frame?.Covers(Position) == true)
         {
             Draw();
             UpdateMessage();
@@ -253,6 +299,7 @@ public partial class PreviewView : UserControl
     private double _wheelRemainder;
     private void Wheel(object sender, MouseWheelEventArgs e)
     {
+        if (Position.Columns == 0) return;
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
         {
             e.Handled = ScrollAcross(-e.Delta);
@@ -288,7 +335,9 @@ public partial class PreviewView : UserControl
         Schedule();
     }
 
-    private void SearchChanged(object sender, TextChangedEventArgs e)
+    private void SearchChanged(object sender, TextChangedEventArgs e) => SearchHeaders();
+
+    private void SearchHeaders()
     {
         string query = HeaderInput.Text;
         _matches = query.Length == 0 ? [] : Enumerable.Range(0, _fields.Length)
@@ -300,6 +349,7 @@ public partial class PreviewView : UserControl
     private void UpdateSearch()
     {
         Next.IsEnabled = Previous.IsEnabled = _matches.Length > 0;
+        SearchResult.Visibility = HeaderInput.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Matches.Text = HeaderInput.Text.Length == 0 ? "" : _matches.Length == 0 ? "該当なし" :
             _match < 0 ? $"{_matches.Length:N0} 件" : $"{_match + 1:N0} / {_matches.Length:N0}";
     }
@@ -346,7 +396,7 @@ public partial class PreviewView : UserControl
             FindHeader(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Previous : Next, e);
             return;
         }
-        if (!Tables.IsKeyboardFocusWithin || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (!Tables.IsKeyboardFocusWithin || Keyboard.Modifiers != ModifierKeys.None || Position.Columns == 0) return;
         long row = ActiveRow;
         int column = ActiveColumn;
         switch (e.Key)

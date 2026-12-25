@@ -16,7 +16,13 @@ public partial class RuleEditor : UserControl
     internal Rule CurrentRule => _rule;
     internal string? ValidationError { get; private set; }
     private bool _methodEdited;
+    private bool _mixedMethods;
     private bool _mixedReasons;
+    internal RuleEdit SavedEdit => new(_rule, _methodEdited, ReasonEdited);
+    internal bool SavedChanges => _originalEntry != null &&
+        ((_methodEdited && (_mixedMethods || _originalEntry.Method != _rule.Method ||
+            _originalEntry.Parameters != _rule.Parameters)) ||
+         (ReasonEdited && (_mixedReasons || _originalEntry.Reason != _rule.Reason)));
     private int _hmacMaximum;
     internal bool ReasonEdited { get; private set; }
     private bool ReasonOnly => _originalEntry == null && ReasonEdited && !_methodEdited;
@@ -92,17 +98,27 @@ public partial class RuleEditor : UserControl
         Title.Visibility = OriginText.Visibility = CsvActions.Visibility = Visibility.Collapsed;
         CsvExample.Visibility = HmacExample.Visibility = KeyDetails.Visibility = Visibility.Collapsed;
         HmacUsage.Text = "保存するのは形式と桁数です。秘密鍵は CSV 処理時の共通鍵を使用します。";
+        MixedReasons.Text = "理由は項目ごとに異なります。編集しなければ各項目の理由を残します。";
+        EraseReason.ToolTip = "選択した項目の理由を消去します。保存時に反映されます。";
     }
 
     // Do not copy sample values or the current session key into the controls.
-    internal void EditSavedRule(Rule initial, SessionKey session)
+    internal void EditSavedRule(Rule initial, SessionKey session) => EditSavedRules([initial], session);
+
+    internal void EditSavedRules(IReadOnlyList<Rule> rules, SessionKey session)
     {
         _loading = true;
+        var first = rules.FirstOrDefault() ?? Rule.Unset;
+        _mixedMethods = rules.Any(r => r.Method != first.Method || r.Parameters != first.Parameters);
+        _mixedReasons = rules.Any(r => r.Reason != first.Reason);
+        var initial = (_mixedMethods ? Rule.Unset : first) with { Reason = _mixedReasons ? null : first.Reason };
         _originalEntry = initial;
         Session = session;
         HasDraft = false;
-        Methods.SelectedValue = initial.Method;
+        if (_mixedMethods) Methods.SelectedIndex = -1;
+        else Methods.SelectedValue = initial.Method;
         LoadOptions(initial.Method, initial.Parameters);
+        if (_mixedMethods) Hint.Text = "処理方法または設定値が異なります。選択しなければ各項目の処理を維持します。";
         Reason.Text = initial.Reason ?? "";
         _methodEdited = ReasonEdited = false;
         _loading = false;
@@ -257,7 +273,7 @@ public partial class RuleEditor : UserControl
 
     private void ValidateDraft()
     {
-        var method = (Method)Methods.SelectedValue;
+        var method = Methods.SelectedValue as Method? ?? Method.Unset;
         MixedReasons.Visibility = Show(_mixedReasons && !ReasonEdited);
         EraseReason.IsEnabled = Reason.Text.Length > 0 || (_mixedReasons && !ReasonEdited);
         Commit.Content = ReasonOnly ? "理由のみ反映" : "選択列に反映";
@@ -287,7 +303,8 @@ public partial class RuleEditor : UserControl
             if (!ReasonEdited) _rule = _rule with { Reason = _originalEntry.Reason };
         }
         bool incomplete = _allowUnset && method == Method.Unset && _rule.Parameters == Rule.Unset.Parameters;
-        string? error = (ReasonOnly || incomplete) && Rule.ValidReason(_rule.Reason) ? null : _rule.Error;
+        bool preserveMethods = _mixedMethods && !_methodEdited;
+        string? error = (ReasonOnly || incomplete || preserveMethods) && Rule.ValidReason(_rule.Reason) ? null : _rule.Error;
         var parameters = _rule.Parameters;
         if (_originalEntry != null && (ContainsSessionKey(parameters.Value) ||
             ContainsSessionKey(parameters.Pattern) || ContainsSessionKey(parameters.Replacement)))

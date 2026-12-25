@@ -18,6 +18,7 @@ public partial class DictionaryPage : UserControl
 
     private string[] _names = [];
     private MaskingGroup? _current;
+    private EntryView[] _selection = [];
     private bool _syncing;
     private bool _selecting;
     internal SessionKey Session { private get; set; } = null!;
@@ -25,15 +26,17 @@ public partial class DictionaryPage : UserControl
     internal bool HasDraft => EntryEditor.HasDraft;
 
     internal event Action<string>? SelectionRequested;
-    internal GroupEntry? SelectedEntry => (Entries.SelectedItem as EntryView)?.Entry;
+    internal GroupEntry? SelectedEntry => _selection.Length == 1 ? _selection[0].Entry : null;
 
     public DictionaryPage()
     {
         InitializeComponent();
         ManagementPanes.Configure(Panes, NamesSplitter, EditorSplitter);
+        FilterBar.ConfigureManagement(Search, Entries, dictionary: true);
+        FilterBar.Changed += () => { if (!HasDraft) ShowEntries(); };
         AddEntry.Click += (_, _) => StartAdding();
         EditEntry.Click += (_, _) => FocusEntry();
-        EntryEditor.Canceled += RevertEntry;
+        EntryEditor.Canceled += () => { RevertEntry(); Entries.Focus(); };
         EntryEditor.DraftChanged += UpdateSelection;
         Populate([]);
     }
@@ -52,6 +55,9 @@ public partial class DictionaryPage : UserControl
             if (group == null && List.SelectedItem != null) List.SelectedItem = null;
             return;
         }
+        if (_current?.Name != group?.Name || group?.Entries.Length < _current?.Entries.Length)
+            FilterBar.Reset(notify: false);
+        FilterBar.ClearCandidates();
         _current = group;
         if (!HasDraft) EntryEditor.End();
         if (group != null && !List.Items.Contains(group.Name) && Find.Text.Length > 0) Find.Clear();
@@ -60,20 +66,19 @@ public partial class DictionaryPage : UserControl
         Summary.Text = group == null ? "" :
             $"{group.Entries.Length:N0} 項目　保持 {group.Entries.Count(e => e.Method == Method.Keep):N0} 項目　" +
             $"最終更新 {group.SavedAt.ToLocalTime():yyyy/MM/dd HH:mm}";
-        if (Search.Text.Length != 0) Search.Clear();
-        else ShowEntries();
+        ShowEntries();
     }
 
-    internal void SelectSaved(MaskingGroup group, GroupEntry entry)
+    internal void SelectSaved(MaskingGroup group, GroupEntry[] entries)
     {
         EntryEditor.End();
-        string filter = Search.Text;
+        if (entries.Length == 1 && !entries[0].Header.Contains(Search.Text, StringComparison.OrdinalIgnoreCase))
+            Search.Clear();
         Display(group);
-        if (entry.Header.Contains(filter, StringComparison.OrdinalIgnoreCase)) Search.Text = filter;
-        var row = Entries.Items.Cast<EntryView>().FirstOrDefault(e => e.Entry == entry);
-        if (row == null) return;
-        Entries.SelectedItem = row;
-        Entries.ScrollIntoView(row);
+        var keys = entries.Select(e => (e.Match, e.Header)).ToHashSet();
+        var rows = Entries.Items.Cast<EntryView>().Where(r => keys.Contains((r.Entry.Match, r.Entry.Header))).ToArray();
+        if (rows.Length == 0) return;
+        Entries.SelectRows(rows);
         Entries.Focus();
     }
 
@@ -116,7 +121,9 @@ public partial class DictionaryPage : UserControl
         if (!_syncing && List.SelectedItem is string name) SelectionRequested?.Invoke(name);
     }
 
-    private void FilterEntries(object sender, TextChangedEventArgs e) => ShowEntries();
+    internal bool Shortcut(Key key, ModifierKeys modifiers) =>
+        ManagementPanes.Shortcut(key, modifiers, Find, Search, Entries, FilterBar,
+            AddEntry.IsVisible && AddEntry.IsEnabled ? StartAdding : null);
 
     private void ShowEntries()
     {
@@ -124,8 +131,9 @@ public partial class DictionaryPage : UserControl
         _selecting = true;
         try
         {
-            Entries.SelectedItem = null;
-            Entries.ItemsSource = all.Where(e => e.Header.Contains(Search.Text, StringComparison.OrdinalIgnoreCase))
+            _selection = [];
+            Entries.UnselectAll();
+            Entries.ItemsSource = all.Where(e => FilterBar.Matches(e.Header, e.Method))
                 .Select(e => new EntryView(e)).ToArray();
         }
         finally { _selecting = false; }
@@ -133,19 +141,20 @@ public partial class DictionaryPage : UserControl
         NoEntries.Visibility = Entries.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         NoEntries.Text = all.Length == 0
             ? "「項目を追加」でヘッダーの条件と処理方法を登録できます。"
-            : "該当するヘッダーがありません。";
+            : "条件に合う項目がありません。";
         UpdateSelection();
     }
 
     private void UpdateSelection()
     {
-        bool selected = SelectedEntry != null;
-        EditEntry.IsEnabled = selected;
-        RemoveEntry.IsEnabled = selected && !HasDraft;
+        EditEntry.IsEnabled = _selection.Length > 0;
+        RemoveEntry.IsEnabled = SelectedEntry != null && !HasDraft;
+        FilterBar.IsEnabled = !HasDraft;
+        FilterBar.ShowCount(FilteredCount, Entries.Items.Count, _current?.Entries.Length ?? 0, _selection.Length);
         bool editing = EntryEditor.Group != null;
         EditHint.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         EditPrompt.Text = List.SelectedItem == null ? "左の一覧から辞書を選んでください。" :
-            "中央の項目を選択すると、ここで条件や処理を編集できます。「項目を追加」で新しく登録できます。";
+            "中央で行を選びます。Ctrl・Shift キーで複数選択、Ctrl+A で表示中の全項目を選択できます。「項目を追加」は Ctrl+N でも開けます。";
         Find.IsReadOnly = Search.IsReadOnly = HasDraft;
         DeleteButton.IsEnabled = RenameButton.IsEnabled = CopyButton.IsEnabled =
             ImportButton.IsEnabled = ExportButton.IsEnabled = !HasDraft;
@@ -161,16 +170,17 @@ public partial class DictionaryPage : UserControl
 
     private void RevertEntry()
     {
-        if (_current != null && SelectedEntry is { } selected)
+        if (_current != null && _selection.Length > 1)
+            EntryEditor.StartBatch(_current, _selection.Select(v => v.Entry).ToArray(), Session);
+        else if (_current != null && SelectedEntry is { } selected)
             EntryEditor.Start(_current, selected, Session);
         else EntryEditor.End();
-        Entries.Focus();
     }
 
     private void ClearRow()
     {
         _selecting = true;
-        try { Entries.SelectedItem = null; }
+        try { Entries.UnselectAll(); _selection = []; }
         finally { _selecting = false; }
     }
 
@@ -184,8 +194,7 @@ public partial class DictionaryPage : UserControl
 
     private void FocusEntry()
     {
-        if (_current == null || SelectedEntry is not { } selected) return;
-        if (EntryEditor.Original != selected) EntryEditor.Start(_current, selected, Session);
+        if (_current == null || _selection.Length == 0) return;
         EntryEditor.FocusHeader();
     }
 
@@ -195,28 +204,25 @@ public partial class DictionaryPage : UserControl
         if (HasDraft && !ConfirmDiscard())
         {
             _selecting = true;
-            try
-            {
-                Entries.SelectedItem = Entries.Items.Cast<EntryView>().FirstOrDefault(v => v.Entry == EntryEditor.Original);
-                if (Entries.SelectedItem != null) Entries.ScrollIntoView(Entries.SelectedItem);
-            }
+            try { Entries.SelectRows(_selection); }
             finally { _selecting = false; }
             return;
         }
+        _selection = Entries.SelectedItems.Cast<EntryView>().ToArray();
         RevertEntry();
     }
 
     private void OpenEntry(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject target ||
-            ItemsControl.ContainerFromElement(Entries, target) is not DataGridRow row || row.Item != Entries.SelectedItem) return;
+            ItemsControl.ContainerFromElement(Entries, target) is not DataGridRow row || !row.IsSelected) return;
         e.Handled = true;
         FocusEntry();
     }
 
     private void EntryKey(object sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Enter or Key.F2) || Keyboard.Modifiers != ModifierKeys.None || SelectedEntry == null) return;
+        if (e.Key is not (Key.Enter or Key.F2) || Keyboard.Modifiers != ModifierKeys.None || _selection.Length == 0) return;
         e.Handled = true;
         FocusEntry();
     }

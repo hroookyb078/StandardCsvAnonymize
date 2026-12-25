@@ -10,6 +10,15 @@ public sealed record Column(int Index, string Header, Method Method, Parameters 
     public Rule ToRule() => new(Method, Parameters, Reason);
 }
 
+// A mixed selection must not copy an unedited value from the first row.
+public sealed record RuleEdit(Rule Value, bool ApplyMethod, bool ApplyReason)
+{
+    public Rule Apply(Rule original) => (ApplyMethod ? Value : original) with
+    {
+        Reason = ApplyReason ? Value.Reason : original.Reason
+    };
+}
+
 public sealed record Layout(int SchemaVersion, Guid Id, string Name, DateTimeOffset SavedAt, Column[] Columns)
 {
     public const int MaxColumns = 2048;
@@ -45,18 +54,28 @@ public sealed record Layout(int SchemaVersion, Guid Id, string Name, DateTimeOff
     public bool Matches(IEnumerable<string> headers) =>
         Columns.Select(c => c.Header).SequenceEqual(headers, StringComparer.Ordinal);
 
-    public Layout EditColumn(int index, Rule rule)
+    public Layout EditColumn(int index, Rule rule) => EditColumns([index], new(rule, true, true));
+
+    public Layout EditColumns(IReadOnlyCollection<int> indices, RuleEdit edit)
     {
-        if ((uint)index >= (uint)Columns.Length) throw new UserError("編集する列を選択してください。");
+        if (indices.Count == 0) throw new UserError("編集する列を選択してください。");
         // A layout can have duplicate headers. Only the original position identifies the column.
         var columns = (Column[])Columns.Clone();
-        var original = columns[index];
-        columns[index] = original with
+        var seen = new HashSet<int>();
+        foreach (int index in indices)
         {
-            Method = rule.Method, Parameters = rule.Parameters, Reason = rule.Reason,
-            // Editing a template cannot approve a candidate on behalf of a CSV user.
-            RequiresApproval = rule.Method == Method.Unset ? null : original.RequiresApproval
-        };
+            if ((uint)index >= (uint)Columns.Length || !seen.Add(index))
+                throw new UserError("編集する列を選び直してください。");
+            var original = columns[index];
+            var rule = edit.Apply(original.ToRule());
+            columns[index] = original with
+            {
+                Method = rule.Method, Parameters = rule.Parameters, Reason = rule.Reason,
+                // Editing a template cannot approve a candidate on behalf of a CSV user.
+                RequiresApproval = rule.Method == Method.Unset ? null : original.RequiresApproval
+            };
+        }
+        if (Columns.SequenceEqual(columns)) return this;
         var updated = this with { Columns = columns, SavedAt = DateTimeOffset.UtcNow };
         updated.Validate();
         return updated;

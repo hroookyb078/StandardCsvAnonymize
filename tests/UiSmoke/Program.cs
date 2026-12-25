@@ -159,6 +159,7 @@ internal static partial class Program
             encoder.Save(file);
         }
 
+        await VerifyBulkFeatures(root, Render);
         await VerifyLayoutEditing(root, Render);
         await VerifyFieldRecords(root, Render);
         await VerifyFullPreview(root, Render);
@@ -464,6 +465,24 @@ internal static partial class Program
         await Render();
         Check(view.Position.EndColumn == 2047 && view.Table.Displayed(1, 2047) == "（空欄）",
             "Masked view preserves selected range");
+        w.FieldsTab.IsChecked = true;
+        w.Fields.UnselectAll();
+        w.Fields.SelectedItem = vm.Fields[0];
+        w.Fields.SelectedItems.Add(vm.Fields[^1]);
+        w.Editor.Methods.SelectedValue = Method.Keep;
+        Click(w.Editor.Commit);
+        w.CompareTab.IsChecked = true;
+        view.FilterBar.OnlyKept.IsChecked = true;
+        await Render("wide-filtered");
+        Check(view.Position.Columns == 2 && view.Table.Displayed(1, 0) == "1" &&
+            view.Bottom.Displayed(1, 1) == "2048", "Project the two farthest columns in a wide CSV");
+        dialogs.Path = Path.Combine(root, "wide-filtered-out.csv");
+        Click(w.Run);
+        await Render();
+        var exportedWide = CsvService.Inspect(dialogs.Path);
+        Check(exportedWide.Headers.SequenceEqual(vm.Data!.Headers) && exportedWide.Sample[0].Length == Layout.MaxColumns &&
+            exportedWide.Sample[0][0] == "1" && exportedWide.Sample[0][^1] == "2048" &&
+            exportedWide.Sample[0][1..^1].All(string.IsNullOrEmpty), "CSV output still processes every hidden column");
         w.WorkTab.IsChecked = true;
         w.Width = 1240;
         w.Height = 820;

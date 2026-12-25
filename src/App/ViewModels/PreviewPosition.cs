@@ -7,6 +7,8 @@ internal sealed class PreviewPosition
     public const double HeaderHeight = 30;
     public const double RowHeight = 28;
     private double[] _edges = [0];
+    private double[] _widths = [];
+    private int[] _sources = [];
     private long _anchor = 1;
     private double _left;
     public double Gutter { get; private set; }
@@ -29,11 +31,25 @@ internal sealed class PreviewPosition
     public void Reset(long rows, int columns)
     {
         Total = rows;
+        _widths = Enumerable.Repeat(DefaultWidth, columns).ToArray();
+        _sources = Enumerable.Range(0, columns).ToArray();
         _edges = Enumerable.Range(0, columns + 1).Select(i => i * DefaultWidth).ToArray();
         Gutter = Math.Max(58, Total.ToString("N0").Length * 9 + 20);
         Row = _anchor = 1;
         Column = 0;
         _left = 0;
+        FindColumns();
+    }
+
+    public void Project(int[] sources)
+    {
+        if (_sources.AsSpan().SequenceEqual(sources)) return;
+        int active = Columns == 0 ? -1 : _sources[Column];
+        _sources = sources;
+        _edges = new double[sources.Length + 1];
+        for (int i = 0; i < sources.Length; i++) _edges[i + 1] = _edges[i] + _widths[sources[i]];
+        Column = Math.Max(Array.IndexOf(sources, active), 0);
+        _left = _edges[Column];
         FindColumns();
     }
 
@@ -55,6 +71,7 @@ internal sealed class PreviewPosition
     public void ResizeColumn(int index, double width)
     {
         double delta = Math.Clamp(Math.Round(width), 72, 1200) - Width(index);
+        _widths[_sources[index]] = Width(index) + delta;
         for (int i = index + 1; i < _edges.Length; i++) _edges[i] += delta;
         _left = Left;
         FindColumns();
@@ -62,7 +79,12 @@ internal sealed class PreviewPosition
 
     private void FindColumns()
     {
-        if (Columns == 0) return;
+        if (Columns == 0)
+        {
+            StartColumn = 0;
+            EndColumn = -1;
+            return;
+        }
         int start = Array.BinarySearch(_edges, Left);
         StartColumn = Math.Clamp(start < 0 ? ~start - 1 : start, 0, Columns - 1);
         int end = Array.BinarySearch(_edges, Left + ViewWidth);

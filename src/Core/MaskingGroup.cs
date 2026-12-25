@@ -78,6 +78,23 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         return Updated(entries);
     }
 
+    public MaskingGroup EditEntries(IReadOnlyCollection<GroupEntry> originals, RuleEdit edit)
+    {
+        var selected = originals.ToHashSet();
+        if (selected.Count == 0 || selected.Count != originals.Count)
+            throw new UserError("編集する項目を選び直してください。");
+        var entries = Entries.ToArray();
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var original = entries[i];
+            if (!selected.Remove(original)) continue;
+            var rule = edit.Apply(original.ToRule());
+            entries[i] = original with { Method = rule.Method, Parameters = rule.Parameters, Reason = rule.Reason };
+        }
+        if (selected.Count > 0) throw new UserError("編集対象が変更されました。辞書を選び直してください。");
+        return Updated(entries);
+    }
+
     public MaskingGroup RemoveEntry(GroupEntry original)
     {
         int index = IndexOf(original);
@@ -112,7 +129,7 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
 
     // A change from one CSV is scoped to the literal header. Never change a broad
     // condition, and do not shadow it with an identical exact match.
-    public MaskingGroup? Merge(IReadOnlyList<Assignment> current, ChooseRule choose)
+    public MaskingGroup? Merge(IReadOnlyList<Assignment> current, ChooseRule choose, bool maskedOnly = false)
     {
         Validate();
         var matcher = new GroupMatcher(Entries);
@@ -121,7 +138,8 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         var conflicts = new List<(int Index, GroupConflict Item)>();
         var changes = new List<(string Header, RuleOption[] Options)>();
         var confirmed = current.Select((a, i) => (Item: a, Column: i + 1))
-            .Where(x => x.Item.Origin != Origin.Candidate && x.Item.Rule.Method != Method.Unset);
+            .Where(x => x.Item.Origin != Origin.Candidate && x.Item.Rule.Method != Method.Unset &&
+                (!maskedOnly || x.Item.Rule.Method != Method.Keep));
         foreach (var batch in confirmed.GroupBy(x => x.Item.Header, StringComparer.Ordinal))
         {
             var existing = matcher.Find(batch.Key);

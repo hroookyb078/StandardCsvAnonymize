@@ -7,6 +7,31 @@ namespace StandardCsvAnonymize.App;
 // Layouts and dictionaries use the same adjustable list, rules and editor panes.
 internal static class ManagementPanes
 {
+    internal static bool Shortcut(Key key, ModifierKeys modifiers, TextBox names, TextBox headers,
+        DataGrid table, ColumnFilters filters, Action? add = null)
+    {
+        const ModifierKeys ctrlShift = ModifierKeys.Control | ModifierKeys.Shift;
+        switch (key, modifiers)
+        {
+            case (Key.F, ModifierKeys.Control):
+            case (Key.F, ctrlShift):
+                var input = modifiers == ctrlShift || !headers.IsVisible ? names : headers;
+                if (!input.IsReadOnly) { input.Focus(); input.SelectAll(); }
+                break;
+            case (Key.L, ctrlShift) when filters.IsVisible:
+                if (filters.IsEnabled && filters.ClearFilters.IsEnabled) filters.Reset();
+                break;
+            case (Key.A, ModifierKeys.Control) when table.IsKeyboardFocusWithin:
+                if (table.IsEnabled) table.SelectAll();
+                break;
+            case (Key.N, ModifierKeys.Control) when add != null:
+                add();
+                break;
+            default: return false;
+        }
+        return true;
+    }
+
     internal static void Configure(Grid panes, GridSplitter namesSplitter, GridSplitter editorSplitter)
     {
         bool customWidths = false;

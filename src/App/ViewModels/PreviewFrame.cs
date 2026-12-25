@@ -24,7 +24,9 @@ internal sealed record PreviewFrame(long First, int Left, int Width, PreviewLine
     public static PreviewFrame Read(CsvWindowReader reader, FieldView[] fields, PreviewMode mode, long first,
         int count, int left, int width, PreviewFrame? previous, CancellationToken token)
     {
-        var rows = reader.Read(first, count, (number, values) =>
+        int[] columns = new int[width];
+        for (int i = 0; i < width; i++) columns[i] = fields[left + i].Number - 1;
+        var rows = reader.ReadColumns(first, count, columns, (number, values) =>
         {
             string[]? before = mode == PreviewMode.Masked ? null : new string[width];
             string[]? after = mode == PreviewMode.Original ? null : new string[width];
@@ -36,7 +38,7 @@ internal sealed record PreviewFrame(long First, int Left, int Width, PreviewLine
                 if (after != null) after[i] = previous?.Value(number, column, true) ?? fields[column].Transform(values[i]);
             }
             return new PreviewLine(before, after);
-        }, token, left, width);
+        }, token);
         return new(first, left, width, rows);
     }
 }

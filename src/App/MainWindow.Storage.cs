@@ -1,4 +1,5 @@
 using System.IO;
+using StandardCsvAnonymize.Core;
 using StandardCsvAnonymize.Infrastructure;
 
 namespace StandardCsvAnonymize.App;
@@ -30,9 +31,17 @@ public partial class MainWindow
             Warn($"アプリ設定を読み込めません。\n{Explain(ex)}\nユーザーごとの既定値に切り替え、自動適用を停止しました。元の設定は変更していません。");
         }
         OptionsPanel.ShowOptions(_settings, _profile, _temporaryDefaults);
-        _work.ConfigureNames(_settings.PersonalItems);
+        ConfigurePersonalNames(_settings.PersonalItems);
         await LoadLibrary();
         await PopulateGroups();
+    }
+
+    private void ConfigurePersonalNames(PersonalTerm[]? items)
+    {
+        _work.ConfigureNames(items);
+        LibraryPanel.FilterBar.ConfigureNames(_work.Names);
+        DictionaryPanel.FilterBar.ConfigureNames(_work.Names);
+        if (_work.Loaded && PreviewPanel.FilterBar.Value.Personal) ShowPreview();
     }
 
     // Keep the working CSV, its column settings and any uncommitted text. Detach the old

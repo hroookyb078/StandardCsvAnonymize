@@ -9,7 +9,7 @@ namespace StandardCsvAnonymize.App;
 
 public partial class MainWindow
 {
-    private void RenderLibrary(Guid? select = null, int? savedIndex = null)
+    private void RenderLibrary(Guid? select = null, int[]? savedIndices = null)
     {
         var items = _library.Layouts.Select(l => new LayoutView(l,
             _work.Data != null && l.Matches(_work.Data.Headers))).OrderByDescending(v => v.IsMatch).ToArray();
@@ -19,7 +19,7 @@ public partial class MainWindow
         Layouts.ToolTip = items.Length == 0 ? "保存済みの設定はありません。" : "一致：同じ列順で復元　流用：同名の列を候補として読み込み";
         string warning = _library.Unreadable == 0 ? "" :
             $"読み込めないレイアウトが {_library.Unreadable} 件あります。保存先の JSON を確認してください。";
-        LibraryPanel.Populate(items, warning, _work.Loaded, select, savedIndex);
+        LibraryPanel.Populate(items, warning, _work.Loaded, select, savedIndices);
         if (warning != "") Status.Text = warning;
         RefreshActions();
     }
@@ -100,19 +100,30 @@ public partial class MainWindow
         });
     }
 
-    private async void SaveLayoutColumn(Layout original, int index, Rule rule)
+    private bool ConfirmBatch(string target, int count, RuleEdit edit)
+    {
+        if (count < 2) return true;
+        string method = edit.ApplyMethod ? edit.Value.Method.Caption() : "項目ごとの処理を維持";
+        string reason = !edit.ApplyReason ? "各項目の理由を維持" : edit.Value.Reason == null ? "消去" : "同じ理由に変更";
+        string keep = edit.ApplyMethod && edit.Value.Method == Method.Keep ? "\n「保持」は元の値をそのまま出力します。" : "";
+        return Confirm($"{target}の選択した {count:N0} 項目を一括保存しますか？\n" +
+            $"処理方法　{method}\n設定の理由　{reason}{keep}\n開いている CSV の列設定は変更しません。", "一括編集の確認");
+    }
+
+    private async void SaveLayoutColumn(Layout original, int[] indices, RuleEdit edit)
     {
         if (!_library.Layouts.Any(l => ReferenceEquals(l, original)))
         {
             Warn("レイアウトまたは保存先が変わりました。入力内容を控え、取り消してから一覧を再読み込みしてください。");
             return;
         }
+        if (!ConfirmBatch($"レイアウト「{original.Name}」", indices.Length, edit)) return;
         await Execute("レイアウトの項目を保存中", async (_, _) =>
         {
             var store = Store;
             var updated = await _storage.WriteAsync(_settings.LayoutFolder, () =>
             {
-                var result = original.EditColumn(index, rule);
+                var result = original.EditColumns(indices, edit);
                 store.Save(result, original);
                 return result;
             });
@@ -123,8 +134,9 @@ public partial class MainWindow
                 Layouts = _library.Layouts.Select(l => l.Id == original.Id ? updated : l)
                     .OrderByDescending(l => l.SavedAt).ToArray()
             };
-            RenderLibrary(updated.Id, index);
-            Status.Text = $"{index + 1} 列目の設定を保存しました。" +
+            RenderLibrary(updated.Id, indices);
+            string target = indices.Length == 1 ? $"{indices[0] + 1} 列目" : $"{indices.Length:N0} 列";
+            Status.Text = $"{target}の設定を保存しました。" +
                 (_work.Loaded ? "開いている CSV の設定は変更していません。反映するには「CSV に適用」を押してください。" : "");
         }, loading: true);
     }
@@ -223,7 +235,7 @@ public partial class MainWindow
             bool changedFolder = value.LayoutFolder != _settings.LayoutFolder;
             if (changedFolder) _work.LibraryFolderChanged();
             _settings = value;
-            _work.ConfigureNames(value.PersonalItems);
+            ConfigurePersonalNames(value.PersonalItems);
             if (filterChanges) BuildTable((Fields.SelectedItem as FieldView)?.Number);
             _library = library;
             Status.Text = "設定を保存しました。";
