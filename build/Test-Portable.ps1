@@ -19,6 +19,9 @@ function Find-ApplicationElement([System.Windows.Automation.AutomationElement] $
     throw "Missing or disabled control: $Id"
 }
 
+. "$PSScriptRoot/PortableCleanup.ps1"
+Clear-PendingPortableCopies $artifacts "StandardCsvAnonymize.exe"
+
 foreach ($rid in $Runtimes) {
     $inputExe = Join-Path $artifacts "$rid/StandardCsvAnonymize.exe"
     $sandbox = Join-Path $artifacts ("portable-" + [guid]::NewGuid().ToString("N"))
@@ -29,6 +32,7 @@ foreach ($rid in $Runtimes) {
     $layouts = Join-Path $sandbox "Layouts"
     $layout = Join-Path $layouts "11111111111141118111111111111111.layout.json"
     $dictionary = Join-Path $layouts "DEMO_DICT.group.json"
+    $testFailure = $null
     $process = $null
     try {
         Copy-Item -LiteralPath $inputExe -Destination $exe
@@ -99,25 +103,44 @@ foreach ($rid in $Runtimes) {
         if ($count -notmatch '^1\s') { throw "$rid did not load adjacent personal-items.json" }
         $null = $process.CloseMainWindow()
         if (-not $process.WaitForExit(12000) -or $process.ExitCode -ne 0) { throw "$rid failed to exit" }
-        "$rid portable EXE passed: dictionary discovery and reload, layout editing, folder controls, legacy sample size, relative layout directory, one caution term"
+    }
+    catch {
+        $testFailure = $_
+        throw
     }
     finally {
-        if ($process) {
-            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
-            $process.Dispose()
-        }
-        # The x64 emulator may hold the executable briefly after the process exits.
-        foreach ($file in @($prefs, $items, $layout, $dictionary, $exe)) {
-            $until = [DateTime]::UtcNow.AddSeconds(15)
-            while (Test-Path -LiteralPath $file -PathType Leaf) {
-                try { Remove-Item -LiteralPath $file; break }
-                catch {
-                    if ([DateTime]::UtcNow -ge $until) { throw }
-                    Start-Sleep -Milliseconds 250
+        try {
+            if ($process) {
+                try {
+                    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
                 }
+                finally { $process.Dispose() }
             }
+            foreach ($file in @($prefs, $items, $layout, $dictionary)) {
+                if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-PortableFile $file }
+            }
+            if (Test-Path -LiteralPath $layouts) { [IO.Directory]::Delete($layouts, $false) }
+            # Windows on Arm can retain the x64 image after a successful exit.
+            try { Remove-PortableFile $exe }
+            catch {
+                $deleteFailure = $_
+                try {
+                    $marker = Join-Path $sandbox '.pending-delete'
+                    $bytes = [Text.Encoding]::ASCII.GetBytes((Get-FileHash -LiteralPath $inputExe).Hash)
+                    $stream = [IO.File]::Open($marker, 'CreateNew', 'Write', 'None')
+                    try { $stream.Write($bytes, 0, $bytes.Length) }
+                    finally { $stream.Dispose() }
+                }
+                catch { Write-Warning "Could not mark the test copy for later cleanup" }
+                throw $deleteFailure
+            }
+            [IO.Directory]::Delete($sandbox, $false)
         }
-        if (Test-Path -LiteralPath $layouts -PathType Container) { [System.IO.Directory]::Delete($layouts, $false) }
-        [System.IO.Directory]::Delete($sandbox, $false)
+        catch {
+            $message = "$rid portable cleanup failed ($([IO.Path]::GetFileName($sandbox))): $($_.Exception.Message)"
+            if (!$testFailure) { throw $message }
+            Write-Warning $message
+        }
     }
+    "$rid portable EXE passed: dictionary discovery and reload, layout editing, folder controls, legacy sample size, relative layout directory, one caution term, cleanup"
 }
