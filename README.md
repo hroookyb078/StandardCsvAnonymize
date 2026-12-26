@@ -4,17 +4,17 @@ Windows デスクトップで、ヘッダー付き CSV を列ごとに加工す�
 
 ## ダウンロードと起動
 
-Windows 11 の「設定 → システム → バージョン情報」で「システムの種類」を確認し、[v0.9.0 のリリース](https://github.com/hroookyb078/StandardCsvAnonymize/releases/tag/v0.9.0)から対応する ZIP と `SHA256SUMS.txt` をダウンロードしてください。
+Windows 11 の「設定 → システム → バージョン情報」で「システムの種類」を確認し、[v0.9.1 のリリース](https://github.com/hroookyb078/StandardCsvAnonymize/releases/tag/v0.9.1)から対応する ZIP と `SHA256SUMS.txt` をダウンロードしてください。
 
 | PC | ダウンロード |
 |---|---|
-| x64（Intel・AMD など） | [StandardCsvAnonymize-v0.9.0-win-x64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.9.0/StandardCsvAnonymize-v0.9.0-win-x64.zip) |
-| ARM64（Snapdragon など） | [StandardCsvAnonymize-v0.9.0-win-arm64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.9.0/StandardCsvAnonymize-v0.9.0-win-arm64.zip) |
+| x64（Intel・AMD など） | [StandardCsvAnonymize-v0.9.1-win-x64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.9.1/StandardCsvAnonymize-v0.9.1-win-x64.zip) |
+| ARM64（Snapdragon など） | [StandardCsvAnonymize-v0.9.1-win-arm64.zip](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.9.1/StandardCsvAnonymize-v0.9.1-win-arm64.zip) |
 
-1. ZIP の保存先で次のコマンドを実行し、対応する行を同じ版の [SHA256SUMS.txt](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.9.0/SHA256SUMS.txt) と照合します。
+1. ZIP の保存先で次のコマンドを実行し、対応する行を同じ版の [SHA256SUMS.txt](https://github.com/hroookyb078/StandardCsvAnonymize/releases/download/v0.9.1/SHA256SUMS.txt) と照合します。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -Path .\StandardCsvAnonymize-v0.9.0-win-*.zip | Format-List Path, Hash
+   Get-FileHash -Algorithm SHA256 -Path .\StandardCsvAnonymize-v0.9.1-win-*.zip | Format-List Path, Hash
    ```
 
 2. ZIP を新しいフォルダーにすべて展開し、**StandardCsvAnonymize.exe** を起動します。通常は .NET の追加インストールや管理者権限は不要です。初回起動時にネイティブライブラリが一時領域に展開されます。
@@ -170,8 +170,8 @@ Windows 11 の「設定 → システム → バージョン情報」で「シ�
 
 たとえば注文一覧と発送一覧で列順や項目数が違っても、共通する「注文ID」や「氏名」に同じルールを使えます。
 
-1. 画面上部で「マスキング辞書」→「新規作成」を押し、名前を付けて保存します。レイアウト保存先に `辞書名.group.json` が作成されます。CSV を開く前なら空の状態、開いた後なら「保持」を含む確定済みの列から作成します。既存の辞書は最上部のプルダウンか管理画面の一覧から選びます。選んだだけで現在の CSV の列設定は変わりません。選択は次の起動に引き継ぎません。
-2. CSV を開くと、**一致するレイアウトの自動適用が最優先**です。自動適用されず、選択中の辞書の条件に一致する列がある場合は、対象列・採用された条件・処理方法と「保持」の件数を確認して「適用する」か「適用しない」を選びます。既に開いている CSV には「再読込」の右にある「辞書適用」を使えます。
+1. 画面上部で「マスキング辞書」→「新規作成」を押し、名前を付けて保存します。レイアウト保存先に `辞書名.group.json` が作成されます。CSV を開く前なら空の状態、開いた後なら「保持」を含む確定済みの列から作成します。既存の辞書は「CSV 処理」の辞書欄または「マスキング辞書」の一覧から選びます。CSV を開く前にも選べます。辞書の選択・解除だけでは現在の列設定は変わりません。選択は次の起動に引き継ぎません。
+2. CSV を開くと、**一致するレイアウトの自動適用が最優先**です。自動適用されず、選択中の辞書の条件に一致する列がある場合は、対象列・採用された条件・処理方法と「保持」の件数を確認して「適用する」か「適用しない」を選びます。既に開いている CSV には、ファイル名の右にある辞書欄で辞書を選び、「辞書適用」を押します。
 3. 辞書は大文字小文字・空白・全半角を区別します。同名列が複数あるときや既存の処理を変更するときは、設定を比較して選びます。「キャンセル」した場合は操作全体が取り消されます。
 4. 追加の列や変更した内容を確定し、「辞書更新」を押します。同名の項目に異なる設定があれば採用するものを選び、追加・更新の件数を確認します。別の CSV で登録した項目は残り、未設定・承認待ちの列は登録されません。辞書とレイアウトの保存は別操作です。
 
@@ -213,7 +213,7 @@ CSV を開いていなくても編集できます。辞書の変更で、開い�
 
 **v0.4.0 のマスキンググループは、そのまま辞書として使用できます。** ファイル名や形式は変更不要です。他の PC と共有する場合は「エクスポート」で別名の JSON に書き出し、受け取る側で「インポート」から新しい辞書として登録します。信頼できる辞書だけを取り込んでください。
 
-辞書 JSON には名前・保存日時・バージョン・ヘッダーとルールを保存します。上限は50,000項目、16 MiB です。CSV のパス、サンプル、HMAC の秘密鍵は含まれません。**ヘッダーと固定値、置換パターン、設定の理由などは平文です。** 共有先とアクセス権を確認してください。辞書を外部で変更した場合は、最上部の辞書選択欄の右にある再読み込みボタンで一覧を更新します。
+辞書 JSON には名前・保存日時・バージョン・ヘッダーとルールを保存します。上限は50,000項目、16 MiB です。CSV のパス、サンプル、HMAC の秘密鍵は含まれません。**ヘッダーと固定値、置換パターン、設定の理由などは平文です。** 共有先とアクセス権を確認してください。辞書を外部で変更した場合は、「CSV 処理」の辞書選択欄の右にある回転矢印か、「マスキング辞書」の「再読み込み」で一覧と選択中の辞書を読み直します。CSV の入力文字コードの横にある「再読込」は、CSV ファイルを開き直すためのボタンです。
 
 ## レイアウト管理・マスキング辞書での一括編集
 

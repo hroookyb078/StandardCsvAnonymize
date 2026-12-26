@@ -28,6 +28,7 @@ foreach ($rid in $Runtimes) {
     $items = Join-Path $sandbox "personal-items.json"
     $layouts = Join-Path $sandbox "Layouts"
     $layout = Join-Path $layouts "11111111111141118111111111111111.layout.json"
+    $dictionary = Join-Path $layouts "DEMO_DICT.group.json"
     $process = $null
     try {
         Copy-Item -LiteralPath $inputExe -Destination $exe
@@ -48,8 +49,21 @@ foreach ($rid in $Runtimes) {
         if ($window.Current.ProcessId -ne $process.Id) { throw "Wrong test window" }
         $select = [System.Windows.Automation.SelectionItemPattern]::Pattern
         $value = [System.Windows.Automation.ValuePattern]::Pattern
-        foreach ($id in "OpenFirstFolder", "Groups", "ReloadGroups") {
-            $null = Find-ApplicationElement $window $id
+        $null = Find-ApplicationElement $window "OpenFirstFolder"
+        $refresh = Find-ApplicationElement $window "ReloadGroups"
+        # The CSV picker has no selectable dictionary until the first file is added.
+        $picker = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::AutomationIdProperty, "Groups"))
+        if (!$picker -or $picker.Current.ControlType -ne [System.Windows.Automation.ControlType]::ComboBox -or
+            $picker.Current.IsOffscreen -or $picker.Current.IsEnabled) {
+            throw "$rid expected a visible, disabled dictionary picker in an empty library"
+        }
+        Set-Content -LiteralPath $dictionary -Encoding ascii -Value '{"schemaVersion":1,"name":"DEMO_DICT","savedAt":"2026-01-01T00:00:00Z","entries":[]}'
+        $refresh.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $picker = Find-ApplicationElement $window "Groups"
+        if ($picker.Current.ControlType -ne [System.Windows.Automation.ControlType]::ComboBox -or $picker.Current.IsOffscreen) {
+            throw "$rid expected the updated dictionary picker on the CSV page"
         }
         # Exercise the actual bundled editor without opening a CSV or touching the user's layout folder.
         (Find-ApplicationElement $window "LibraryTab").GetCurrentPattern($select).Select()
@@ -73,6 +87,7 @@ foreach ($rid in $Runtimes) {
         }
         (Find-ApplicationElement $window "DictionaryTab").GetCurrentPattern($select).Select()
         $null = Find-ApplicationElement $window "NewGroup"
+        $null = Find-ApplicationElement $window "RefreshButton"
         (Find-ApplicationElement $window "SettingsTab").GetCurrentPattern($select).Select()
         $sample = (Find-ApplicationElement $window "SampleNote").Current.Name
         if ($sample -notmatch "147") { throw "$rid did not load adjacent setting.json" }
@@ -84,7 +99,7 @@ foreach ($rid in $Runtimes) {
         if ($count -notmatch '^1\s') { throw "$rid did not load adjacent personal-items.json" }
         $null = $process.CloseMainWindow()
         if (-not $process.WaitForExit(12000) -or $process.ExitCode -ne 0) { throw "$rid failed to exit" }
-        "$rid portable EXE passed: layout editing, dictionary and folder controls, legacy sample size, relative layout directory, one caution term"
+        "$rid portable EXE passed: dictionary discovery and reload, layout editing, folder controls, legacy sample size, relative layout directory, one caution term"
     }
     finally {
         if ($process) {
@@ -92,7 +107,7 @@ foreach ($rid in $Runtimes) {
             $process.Dispose()
         }
         # The x64 emulator may hold the executable briefly after the process exits.
-        foreach ($file in @($prefs, $items, $layout, $exe)) {
+        foreach ($file in @($prefs, $items, $layout, $dictionary, $exe)) {
             $until = [DateTime]::UtcNow.AddSeconds(15)
             while (Test-Path -LiteralPath $file -PathType Leaf) {
                 try { Remove-Item -LiteralPath $file; break }

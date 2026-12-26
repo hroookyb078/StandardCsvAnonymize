@@ -31,7 +31,8 @@ internal static partial class Program
         dialogs.Name = "取引先共有用";
         w.DictionaryTab.IsChecked = true;
         await render("dictionary-start");
-        Check(w.DictionaryPanel.IsVisible && !w.WorkPage.IsVisible && w.DictionaryPanel.NewGroup.IsVisible, "Dictionary management");
+        Check(w.DictionaryPanel.IsVisible && !w.WorkPage.IsVisible && w.DictionaryPanel.NewGroup.IsVisible &&
+            w.DictionaryPanel.RefreshButton.IsVisible && !w.Groups.IsVisible && !w.ReloadGroups.IsVisible, "Dictionary management");
         Click(w.DictionaryPanel.NewGroup);
         await render();
         var files = new GroupStore(layoutFolder);
@@ -41,6 +42,17 @@ internal static partial class Program
         await render("dictionary-empty");
         Click(w.DictionaryPanel.WorkButton);
         await render();
+        Check(w.Groups.IsVisible && w.Groups.IsEnabled && w.ReloadGroups.IsVisible && w.DictionaryHint.IsVisible &&
+            !w.FileBar.IsVisible && !w.ApplyGroup.IsVisible && !w.SaveGroup.IsVisible && !w.SaveGroupOptions.IsVisible,
+            "Choose a dictionary before opening, with CSV actions hidden");
+        w.Groups.SelectedIndex = 0;
+        Check(w.CurrentGroup == null, "Clear a preselected dictionary");
+        w.Groups.SelectedValue = dialogs.Name;
+        await render();
+        Click(w.ReloadGroups);
+        await render();
+        Check(w.CurrentGroup?.Name == dialogs.Name && (string)w.DictionaryPanel.List.SelectedItem == dialogs.Name &&
+            !vm.Loaded, "Welcome reload preserves the preselection without opening a file");
         var folder = Directory.CreateDirectory(Path.Combine(root, "営業データ")).FullName;
         var child = Directory.CreateDirectory(Path.Combine(folder, "受注一覧")).FullName;
         var a = Path.Combine(child, "注文.csv");
@@ -53,6 +65,15 @@ internal static partial class Program
         Click(w.OpenFirstFolder);
         await render("folder-start");
         Check(w.Folders.IsVisible && !vm.Loaded, "Opening a folder does not open its first file");
+        w.Width = 960;
+        w.Height = 610;
+        await render("folder-welcome-small");
+        Check(w.DictionaryHint.IsVisible && w.Groups.ActualWidth >= 110 &&
+            w.OpenFirstFolder.TranslatePoint(new Point(0, w.OpenFirstFolder.ActualHeight), w.Welcome).Y < w.Welcome.ActualHeight - 65,
+            "The dictionary and open buttons fit in the minimum welcome view");
+        w.Width = 1240;
+        w.Height = 820;
+        await render();
         var parent = w.Folders.Root!;
         var branch = parent.Children!.Single(n => n.Item!.IsFolder);
         var textNode = parent.Children!.Single(n => n.Item!.FullPath == other);

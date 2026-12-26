@@ -5,6 +5,8 @@
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="RefreshButton" Content="再読み込み" Margin="0,0,8,0"
+                        ToolTip="辞書一覧と選択中の辞書を再読み込み"/>
                 <Button x:Name="ImportButton" Content="インポート" Margin="0,0,8,0"/>
                 <Button x:Name="NewGroup" Style="{StaticResource Primary}" Content="新規作成"
                         ToolTipService.ShowOnDisabled="True"/>

@@ -12,6 +12,37 @@ public partial class MainWindow
         Folders.MaxWidth = Math.Max(168, e.NewSize.Width - FolderSplitter.Width - 704);
     }
 
+    private void FitFileBar(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        double width = e.NewSize.Width;
+        bool narrow = width < 440;
+        InputLabel.Visibility = Show(!narrow);
+        // Leave room for the full CP932 (Shift_JIS) caption next to the drop-down arrow.
+        InputCode.Width = narrow ? 134 : width < 540 ? 144 : 156;
+        InputCode.FontSize = narrow ? 12 : width < 540 ? 13 : FontSize;
+        OpenAnother.Padding = new Thickness(narrow ? 3 : 8, 5, narrow ? 3 : 8, 5);
+        OpenAnother.Margin = new Thickness(0, 0, narrow ? 4 : 8, 0);
+        ReloadFile.Padding = new Thickness(narrow ? 4 : 8, 5, narrow ? 4 : 8, 5);
+        ReloadFile.FontSize = narrow ? 13 : FontSize;
+        CloseLabel.Visibility = Show(width >= 540);
+        CloseIcon.Visibility = Show(width < 540);
+    }
+
+    private void FitDictionaryBar(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        // Keep all dictionary actions in one row, including beside the folder pane.
+        double width = e.NewSize.Width;
+        bool narrow = width < 436;
+        Groups.FontSize = width < 400 ? 12 : narrow ? 13 : FontSize;
+        DictionaryLabel.Visibility = Show(width >= 400);
+        DictionaryLabel.Text = width < 525 ? "辞書" : "マスキング辞書";
+        TextBlock.SetFontSize(DictionaryActions, narrow ? 13 : FontSize);
+        ApplyGroup.Padding = new Thickness(narrow ? 4 : 8, 5, narrow ? 4 : 8, 5);
+        SaveGroup.Padding = new Thickness(narrow ? 4 : 8, 4, narrow ? 4 : 8, 4);
+    }
+
     private void FitDocument(object sender, SizeChangedEventArgs e)
     {
         // Reserve room for four filters and the sample selector in a narrow window.

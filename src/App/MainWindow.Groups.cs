@@ -24,12 +24,29 @@ public partial class MainWindow
     private void UpdateGroupActions()
     {
         UpdateDictionaryCommands();
-        bool canApply = CurrentGroup != null && _work.Loaded && !Editor.HasDraft;
-        ApplyGroup.IsEnabled = canApply && CurrentGroup!.Entries.Length > 0;
-        SaveGroup.IsEnabled = canApply && _work.Fields.Any(f => !f.Pending);
+        // A loaded list always starts with a choice for clearing the selection.
+        var unavailable = Groups.Items.Count switch
+        {
+            0 => "辞書一覧を再読み込みしてください。",
+            1 => "「マスキング辞書」の「新規作成」から辞書を作成できます。",
+            _ => null
+        };
+        Groups.IsEnabled = unavailable == null;
+        DictionaryHint.Text = unavailable ?? "レイアウトが自動適用されない場合に、一致する列の設定を提案します。";
+        string? blocked = CurrentGroup == null ? unavailable ?? "辞書を選択してください。" :
+            Editor.HasDraft ? "編集中の設定を反映または取り消してください。" : null;
+        bool ready = blocked == null && _work.Loaded;
+        ApplyGroup.IsEnabled = ready && CurrentGroup is { Entries.Length: > 0 };
+        SaveGroup.IsEnabled = ready && _work.Fields.Any(f => !f.Pending);
+        ApplyGroup.ToolTip = blocked ?? (ApplyGroup.IsEnabled
+            ? "辞書と一致する列を確認し、現在の CSV に設定を適用します。"
+            : "この辞書に登録された項目はありません。");
+        SaveGroup.ToolTip = blocked ?? (SaveGroup.IsEnabled
+            ? "CSV の確定済みの列で辞書を更新します。保持を除く場合は右の ▼ から選択してください。"
+            : "CSV の列設定を確定すると辞書を更新できます。");
         DictionaryPanel.Display(CurrentGroup);
         Groups.ToolTip = CurrentGroup == null
-            ? "辞書を選択します。新規作成は「マスキング辞書」から行えます。"
+            ? unavailable ?? "辞書を選択します。新規作成は「マスキング辞書」から行えます。"
             : $"{CurrentGroup.Entries.Length:N0} 項目　{CurrentGroup.Name}{GroupStore.Extension}";
     }
 
@@ -53,7 +70,7 @@ public partial class MainWindow
             DictionaryPanel.Populate([]);
             var names = await _storage.ReadAsync(_settings.LayoutFolder, store.Names);
             DictionaryPanel.Populate(names);
-            Groups.ItemsSource = new[] { new Choice<string>("", "辞書を選択（なし）") }
+            Groups.ItemsSource = new[] { new Choice<string>("", names.Length == 0 ? "未登録" : "選択なし") }
                 .Concat(names.Select(n => new Choice<string>(n, n))).ToArray();
             Groups.SelectedIndex = 0;
             if (selected != null && names.Contains(selected, StringComparer.Ordinal))

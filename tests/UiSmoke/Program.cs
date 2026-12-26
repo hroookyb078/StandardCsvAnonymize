@@ -166,6 +166,8 @@ internal static partial class Program
         await Render("welcome");
         Check(OptionsPage.Notices().Contains(".NET Foundation"), "Embedded licenses");
         Check(w.Welcome.IsVisible && w.OpenFirst.ActualHeight == w.OpenFirstFolder.ActualHeight, "Welcome has equally sized buttons");
+        Check(w.DictionaryHint.IsVisible && w.DictionaryHint.Text.Contains("新規作成") && !w.Groups.IsEnabled &&
+            w.ReloadGroups.IsEnabled && !w.DictionaryActions.IsVisible, "An empty library explains how to add a dictionary");
         Click(w.HelpButton);
         var help = w.Guide ?? throw new InvalidOperationException("No help window");
         help.Top = help.Left = -12000;

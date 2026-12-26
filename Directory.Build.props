@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType Condition="'$(Configuration)' != 'Release'">embedded</DebugType>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
-    <Version>0.9.0</Version>
+    <Version>0.9.1</Version>
     <Company>StandardCsvAnonymize</Company>
     <Product>StandardCsvAnonymize</Product>
   </PropertyGroup>

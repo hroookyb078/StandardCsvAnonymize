@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using StandardCsvAnonymize.App;
@@ -25,8 +26,19 @@ internal static partial class Program
             }
         }
 
-        CheckRow(w.WorkTab, w.LibraryTab, w.DictionaryTab, w.Groups, w.ReloadGroups, w.SettingsTab, w.HelpButton);
-        CheckRow(w.OpenAnother, w.InputCode, w.ReloadFile, w.ApplyGroup, w.SaveGroup, w.CloseFile);
+        CheckRow(w.WorkTab, w.LibraryTab, w.DictionaryTab, w.SettingsTab, w.HelpButton);
+        CheckRow(w.OpenAnother, w.InputCode, w.ReloadFile, w.CloseFile, w.DictionaryIcon, w.Groups,
+            w.ReloadGroups, w.ApplyGroup, w.SaveGroup, w.SaveGroupOptions);
+        Check(Gap(w.FileBar, w.DictionaryBar) >= 6 && w.FileBar.IsAncestorOf(w.CloseFile) &&
+            w.DictionaryBar.IsAncestorOf(w.Groups) && w.DictionaryBar.IsAncestorOf(w.SaveGroupOptions) &&
+            !w.DictionaryHint.IsVisible && w.ReloadGroups.TranslatePoint(new Point(), w.WorkTab).Y >= w.WorkTab.ActualHeight,
+            "Keep navigation, file actions and the dictionary distinct");
+        Check(Gap(w.Groups, w.ReloadGroups) <= 6 && Gap(w.ReloadGroups, w.ApplyGroup) <= 8 &&
+            Gap(w.ApplyGroup, w.SaveGroup) <= 9 && Gap(w.SaveGroup, w.SaveGroupOptions) <= 2,
+            "Keep the picker, reload, apply and update actions together in reading order");
+        Check(w.Groups.ActualWidth >= 88 && w.FileTitle.ActualWidth >= 68 && w.WorkspaceTools.ActualHeight <= 48 &&
+            w.SaveGroupOptions.IsEnabled == w.SaveGroup.IsEnabled,
+            $"Single toolbar row, file {w.FileTitle.ActualWidth}, dictionary {w.Groups.ActualWidth}, height {w.WorkspaceTools.ActualHeight}");
         CheckRow(w.FieldsTab, w.OriginalTab, w.MaskedTab, w.CompareTab, w.LayoutLabel, w.Layouts, w.ApplyLayout,
             w.Unapply, w.SaveNew, w.Update);
         CheckRow(w.OnlyPending, w.OnlyPersonal, w.OnlyMasked, w.OnlyKept,
@@ -41,6 +53,16 @@ internal static partial class Program
         if (!w.Folders.IsVisible) return;
         CheckRow(w.Folders.Browse, w.Folders.Refresh, w.Folders.ClosePane);
         Check(w.Folders.Browse.Content is System.Windows.Shapes.Path && w.FolderSplitter.Focusable, "Folder button and keyboard splitter");
+    }
+
+    private static void CheckPickerCaption(ComboBox picker, string label)
+    {
+        var content = MainWindow.Descendant<ContentPresenter>(picker)!;
+        var text = MainWindow.Descendant<TextBlock>(content)!;
+        var measure = new TextBlock { Text = label, FontFamily = text.FontFamily, FontSize = text.FontSize };
+        measure.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Check(text.Text == label && content.ActualWidth + 1 >= measure.DesiredSize.Width,
+            $"{picker.Name} caption needs {measure.DesiredSize.Width:F1}, got {content.ActualWidth:F1}");
     }
 
     private static async Task VerifySplitter(MainWindow w, RenderView render)
@@ -65,6 +87,13 @@ internal static partial class Program
         await render("folder-small");
         Check(w.Folders.ActualWidth < resized && w.Document.ActualWidth >= 703, "Constrain pane in minimum size");
         CheckWorkspaceLayout(w);
+        var originalEncoding = w.InputCode.SelectedValue;
+        w.InputCode.SelectedIndex = w.InputCode.Items.Count - 1;
+        await render("folder-toolbar-cp932");
+        CheckWorkspaceLayout(w);
+        CheckPickerCaption(w.InputCode, "CP932 (Shift_JIS)");
+        CheckPickerCaption(w.Groups, "取引先共有用");
+        w.InputCode.SelectedValue = originalEncoding;
         w.CompareTab.IsChecked = true;
         w.PreviewPanel.FilterBar.OnlyPersonal.IsChecked = true;
         await render("folder-compare-small");

@@ -228,13 +228,13 @@ internal static partial class Program
         Check(!library.HasDraft && grid.SelectedItems.Count == headers.Length, "Escape keeps selection and discards edits");
 
         w.DictionaryTab.IsChecked = true;
-        w.Groups.SelectedValue = dictionary.Name;
+        w.DictionaryPanel.List.SelectedItem = dictionary.Name;
         await render(null, w);
         var panel = w.DictionaryPanel;
         var entries = panel.Entries;
         var editor = panel.EntryEditor;
         var filters = panel.FilterBar;
-        CheckManagementToolbar(filters, panel.ImportButton, panel.Panes);
+        CheckManagementToolbar(filters, panel.RefreshButton, panel.Panes);
         Check(panel.Shortcut(Key.N, ModifierKeys.Control), "Dictionary add shortcut");
         await render(null, w);
         Check(editor.Original == null && editor.Term.IsVisible,
@@ -257,6 +257,9 @@ internal static partial class Program
         editor.Editor.Reason.Text = "確認済み";
         Check(editor.Save.IsEnabled && !filters.IsEnabled, "Allow reason-only on mixed processing methods");
         dialogs.Accept = false;
+        Click(panel.RefreshButton);
+        Check(panel.HasDraft && editor.Editor.Reason.Text == "確認済み" && dialogs.LastQuestion.Contains("破棄"),
+            "Declining dictionary reload preserves a batch draft");
         entries.SelectedItem = entries.Items[1];
         Check(entries.SelectedItems.Count == 3 && editor.Editor.Reason.Text == "確認済み", "Retain filtered batch after refusal");
         Click(editor.Save);
@@ -275,7 +278,7 @@ internal static partial class Program
         w.Width = w.MinWidth;
         w.Height = w.MinHeight;
         await render("dictionary-bulk-small", w);
-        CheckManagementToolbar(filters, panel.ImportButton, panel.Panes);
+        CheckManagementToolbar(filters, panel.RefreshButton, panel.Panes);
         Check(editor.Save.IsEnabled && !editor.Editor.KeyDetails.IsVisible && editor.Editor.Secret.Text.Length == 0 &&
             filters.ClearFilters.TranslatePoint(new Point(filters.ClearFilters.ActualWidth, 0), panel).X < panel.ActualWidth,
             "HMAC batch uses no key in the editor");
@@ -296,8 +299,14 @@ internal static partial class Program
             "A method change refreshes the dictionary without overwriting open CSV settings");
         w.WorkTab.IsChecked = true;
         w.FieldsTab.IsChecked = true;
-        await render(null, w);
-        Check(w.SaveGroupOptions.IsEnabled && w.SaveGroup.IsEnabled, "Dictionary update options are available");
+        await render("dictionary-toolbar-small", w);
+        CheckWorkspaceLayout(w);
+        w.Width = 1260;
+        w.Height = 815;
+        await render("dictionary-toolbar", w);
+        CheckWorkspaceLayout(w);
+        Check(w.SaveGroupOptions.IsEnabled && w.SaveGroup.IsEnabled && w.ApplyGroup.IsEnabled &&
+            w.CurrentGroup?.Name == dictionary.Name, "CSV toolbar uses the dictionary selected in management");
         int conflicts = dialogs.Conflicts;
         void SaveMasked() => w.SaveMaskedOnly.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         dialogs.Accept = false;

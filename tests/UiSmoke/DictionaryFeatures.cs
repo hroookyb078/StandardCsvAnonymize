@@ -15,6 +15,10 @@ internal static partial class Program
         await render("dictionary");
         Check(panel.Details.IsVisible && panel.NameLabel.Text == original.Name && panel.Entries.Items.Count == 3 &&
             panel.Summary.Text.Contains("保持 1 項目") && !panel.RemoveEntry.IsEnabled, "Inspect a saved dictionary");
+        Click(panel.RefreshButton);
+        await render();
+        Check(panel.NameLabel.Text == original.Name && panel.Entries.Items.Count == 3 &&
+            vm.Plan().SequenceEqual(plan) && !w.ReloadGroups.IsVisible, "Reload from management without changing CSV settings");
         panel.Search.Text = "該当なし";
         Check(panel.Entries.Items.Count == 0 && panel.NoEntries.IsVisible, "No matching entries");
         panel.Search.Clear();
@@ -34,7 +38,12 @@ internal static partial class Program
         panel.List.SelectedIndex = 0;
         await render();
         Check((string)w.Groups.SelectedValue == original.Name && w.CurrentGroup?.Name == original.Name, "List selection sync");
+        Click(panel.WorkButton);
+        await render();
+        Check(w.Groups.IsVisible && w.DictionaryActions.IsVisible, "Use the dictionary selector on the CSV page");
         w.Groups.SelectedValue = "発送用";
+        await render();
+        w.DictionaryTab.IsChecked = true;
         await render();
         Check(panel.Find.Text == "" && (string)panel.List.SelectedItem == "発送用", "Dropdown reveals hidden dictionary");
         w.Width = 960;
@@ -87,7 +96,7 @@ internal static partial class Program
         Click(panel.DeleteButton);
         await render();
         Check(store.Names().SequenceEqual([original.Name]), "Only original remains");
-        w.Groups.SelectedValue = original.Name;
+        panel.List.SelectedItem = original.Name;
         await render();
         Click(panel.WorkButton);
         w.Width = 1240;

@@ -78,6 +78,7 @@ public partial class MainWindow : Window
         LibraryPanel.RefreshRequested += RefreshLibrary;
         LibraryPanel.ImportRequested += ImportLayout;
         DictionaryPanel.SelectionRequested += name => Groups.SelectedValue = name;
+        DictionaryPanel.RefreshButton.Click += RefreshGroups;
         DictionaryPanel.NewGroup.Click += CreateGroup;
         DictionaryPanel.WorkButton.Click += (_, _) => WorkTab.IsChecked = true;
         DictionaryPanel.CopyButton.Click += CopyGroup;
