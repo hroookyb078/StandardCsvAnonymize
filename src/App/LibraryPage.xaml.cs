@@ -11,7 +11,7 @@ public partial class LibraryPage : UserControl
     public event Action<Layout>? DuplicateRequested;
     public event Action<Layout>? RenameRequested;
     public event Action<Layout>? ExportRequested;
-    public event Action<Layout>? DeleteRequested;
+    internal event Action<Layout[]>? DeleteRequested;
     public event Action? ImportRequested;
     public event Action? RefreshRequested;
 
@@ -44,6 +44,8 @@ public partial class LibraryPage : UserControl
         FilterBar.Changed += () => { if (!_syncing && !HasDraft) ShowColumns(); };
         Editor.ConfigureForSavedRules(allowUnset: true);
         Editor.DraftChanged += UpdateActions;
+        List.DeleteRequested += DeleteSelection;
+        SelectedFiles.RemoveFiles.Click += Delete;
     }
 
     internal void Populate(LayoutView[] items, string warning, bool loaded, Guid? select = null, int[]? savedIndices = null)
@@ -81,8 +83,7 @@ public partial class LibraryPage : UserControl
         try
         {
             List.ItemsSource = visible;
-            List.SelectedItem = visible.FirstOrDefault(v => v.Layout.Id == select) ?? visible.FirstOrDefault();
-            if (List.SelectedItem != null) List.ScrollIntoView(List.SelectedItem);
+            List.SelectOnly(visible.FirstOrDefault(v => v.Layout.Id == select) ?? visible.FirstOrDefault());
         }
         finally { _syncing = false; }
         Count.Text = $"{visible.Length:N0} / {_all.Length:N0} 件";
@@ -99,8 +100,7 @@ public partial class LibraryPage : UserControl
             _syncing = true;
             try
             {
-                List.SelectedItem = _current;
-                if (_current != null) List.ScrollIntoView(_current);
+                List.SelectOnly(_current);
             }
             finally { _syncing = false; }
             return;
@@ -111,7 +111,11 @@ public partial class LibraryPage : UserControl
     private void Display(int[]? indices = null)
     {
         var previous = Selected?.Id;
-        _current = List.SelectedItem as LayoutView;
+        var selected = List.SelectedItems.Cast<LayoutView>().ToArray();
+        _current = selected.Length == 1 ? selected[0] : null;
+        SelectedFiles.Display("レイアウト", selected.Select(v => v.Name).ToArray());
+        FileDetails.Visibility = FileEditor.Visibility = EditorSplitter.Visibility =
+            selected.Length > 1 ? Visibility.Collapsed : Visibility.Visible;
         var layout = Selected;
         Details.Visibility = layout == null ? Visibility.Collapsed : Visibility.Visible;
         Intro.Visibility = layout == null ? Visibility.Visible : Visibility.Collapsed;
@@ -183,6 +187,7 @@ public partial class LibraryPage : UserControl
     {
         bool dirty = HasDraft;
         List.IsEnabled = Columns.IsEnabled = !_stale;
+        List.Editing = dirty;
         EditEntry.IsEnabled = _rows.Length != 0 && !_stale;
         FilterBar.IsEnabled = !dirty;
         Find.IsReadOnly = Search.IsReadOnly = dirty;
@@ -272,7 +277,13 @@ public partial class LibraryPage : UserControl
     private void Copy(object sender, RoutedEventArgs e) => DuplicateRequested?.Invoke(Selected!);
     private void Rename(object sender, RoutedEventArgs e) => RenameRequested?.Invoke(Selected!);
     private void Export(object sender, RoutedEventArgs e) => ExportRequested?.Invoke(Selected!);
-    private void Delete(object sender, RoutedEventArgs e) => DeleteRequested?.Invoke(Selected!);
+    private void Delete(object sender, RoutedEventArgs e) => DeleteSelection();
+
+    private void DeleteSelection()
+    {
+        if (HasDraft || List.SelectedItems.Count == 0) return;
+        DeleteRequested?.Invoke(List.SelectedItems.Cast<LayoutView>().Select(v => v.Layout).ToArray());
+    }
     private void Import(object sender, RoutedEventArgs e) => ImportRequested?.Invoke();
     private void Refresh(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
 }

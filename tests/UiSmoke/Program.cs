@@ -28,6 +28,8 @@ internal static partial class Program
         }
         public string? ChooseFolder(string title = "CSV のフォルダを開く") => CancelChooser ? null : Path;
         public FolderEntry? InExplorer { get; private set; }
+        public string? InEditor { get; private set; }
+        public void OpenEditor(string path) => InEditor = path;
         public string? Copied { get; private set; }
         public void ShowInExplorer(FolderEntry entry) => InExplorer = entry;
         public void CopyPath(string path) => Copied = path;
@@ -159,6 +161,7 @@ internal static partial class Program
             encoder.Save(file);
         }
 
+        await VerifyManagement(root, Render);
         await VerifyBulkFeatures(root, Render);
         await VerifyLayoutEditing(root, Render);
         await VerifyFieldRecords(root, Render);

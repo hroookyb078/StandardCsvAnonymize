@@ -15,6 +15,7 @@ internal interface IDialogs
     string? ChooseFolder(string title = "CSV のフォルダを開く");
     void ShowInExplorer(FolderEntry entry);
     void CopyPath(string path);
+    void OpenEditor(string path);
     string? AskName(string title, string initial, string? message = null, bool group = false);
     bool ApplyGroup(GroupResolution review);
     RuleChoice? Resolve(GroupConflict conflict);
@@ -51,6 +52,14 @@ internal sealed class Dialogs(Window owner, Func<Layout[]> layouts) : IDialogs
     }
 
     public void CopyPath(string path) => Clipboard.SetText(path);
+
+    public void OpenEditor(string path)
+    {
+        // Pass an absolute JSON document to its registered Windows handler, never a command line.
+        if (!Path.IsPathFullyQualified(path) || !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            throw new UserError("JSON ファイルを選択してください。");
+        using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" });
+    }
 
     public void ShowInExplorer(FolderEntry entry)
     {

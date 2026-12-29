@@ -51,7 +51,7 @@
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Bottom" x:Name="Count" Style="{StaticResource Note}" Margin="14,10,14,0"/>
                     <Grid>
-                        <ListBox x:Name="List" ItemContainerStyle="{StaticResource ManagementName}" SelectionChanged="Choose" AutomationProperties.Name="レイアウト一覧"
+                        <app:ManagementFileList x:Name="List" ItemContainerStyle="{StaticResource ManagementName}" SelectionChanged="Choose" AutomationProperties.Name="レイアウト一覧"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" BorderThickness="0" Background="Transparent">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -66,12 +66,12 @@
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
-                        </ListBox>
+                        </app:ManagementFileList>
                         <TextBlock x:Name="NoNames" Style="{StaticResource Note}" Margin="8,0" TextAlignment="Center"/>
                     </Grid>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Surface}" Grid.Column="2" Padding="0,12">
+            <Border x:Name="FileDetails" Style="{StaticResource Surface}" Grid.Column="2" Padding="0,12">
                 <Grid>
                     <StackPanel x:Name="Intro" VerticalAlignment="Center" Margin="24">
                         <TextBlock x:Name="IntroTitle" Style="{StaticResource Heading}" HorizontalAlignment="Center"/>
@@ -135,7 +135,7 @@
                     </DockPanel>
                 </Grid>
             </Border>
-            <Border Grid.Column="4" Style="{StaticResource Surface}" Padding="12,12,9,10">
+            <Border x:Name="FileEditor" Grid.Column="4" Style="{StaticResource Surface}" Padding="12,12,9,10">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
                         <TextBlock x:Name="ChangedLabel" Style="{StaticResource Note}" DockPanel.Dock="Right"
@@ -182,6 +182,7 @@
                     </Grid>
                 </DockPanel>
             </Border>
+            <app:FileSelection x:Name="SelectedFiles" Grid.Column="2" Grid.ColumnSpan="3" Visibility="Collapsed"/>
         </Grid>
     </DockPanel>
 </UserControl>

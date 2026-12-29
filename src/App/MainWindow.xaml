@@ -29,6 +29,8 @@
                                  ToolTip="辞書の作成・編集・インポート・エクスポート"/>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" x:Name="HelpButton" Content="ヘルプ  F1" Click="Help"/>
                     <RadioButton DockPanel.Dock="Right" x:Name="SettingsTab" Style="{StaticResource Switch}" Content="設定" Checked="Navigate"/>
+                    <Button DockPanel.Dock="Right" x:Name="TabOrder" Click="ToggleTabOrder" FontSize="12" Padding="8,4"
+                            IsTabStop="False" Margin="6,0,10,0" Style="{StaticResource Quiet}" AutomationProperties.AcceleratorKey="F6"/>
                 </DockPanel>
             </Border>
             <Grid x:Name="WorkPage" Grid.Row="1" SizeChanged="FitWorkPage" Margin="10,7">

@@ -2,6 +2,8 @@ using StandardCsvAnonymize.Core;
 
 namespace StandardCsvAnonymize.Infrastructure;
 
+public sealed record GroupFile(string Name, long Size, DateTime ModifiedUtc);
+
 public sealed class GroupStore(string folder)
 {
     // Keep the original file format and writer lock for compatibility with v0.4.
@@ -24,17 +26,27 @@ public sealed class GroupStore(string folder)
         return Path.Combine(folder, name + Extension);
     }
 
-    public string[] Names()
+    public string ManagedPath(string name) => ManagedFiles.ExistingJson(folder, FileName(name));
+
+    private static GroupFile Snapshot(FileInfo file) =>
+        new(file.Name[..^Extension.Length], file.Length, file.LastWriteTimeUtc);
+
+    public GroupFile Snapshot(string name) => Snapshot(new FileInfo(FileName(name)));
+
+    public string[] Names() => Catalog().Select(f => f.Name).ToArray();
+
+    // Keep the list lightweight. Read and validate full dictionaries only on demand.
+    public GroupFile[] Catalog()
     {
         try
         {
-            return Directory.EnumerateFiles(folder, "*" + Extension, new EnumerationOptions
+            return new DirectoryInfo(folder).EnumerateFiles("*" + Extension, new EnumerationOptions
             {
                 AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System,
                 IgnoreInaccessible = false,
                 MatchCasing = MatchCasing.CaseInsensitive
-            }).Select(path => Path.GetFileName(path)[..^Extension.Length])
-              .Where(n => n.Length is > 0 and <= 80).Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
+            }).Select(Snapshot).Where(f => f.Name.Length is > 0 and <= 80)
+              .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
         catch (DirectoryNotFoundException) { return []; }
     }
@@ -113,12 +125,22 @@ public sealed class GroupStore(string folder)
         return copy;
     }
 
-    public void Delete(MaskingGroup group)
+    public void Delete(MaskingGroup group) => DeleteMany([Snapshot(group.Name)], group, _ => { });
+
+    public void DeleteMany(IReadOnlyList<GroupFile> files, MaskingGroup? current, Action<GroupFile> removed)
     {
         using var guard = Acquire();
-        var target = new Destination(FileName(group.Name));
-        CheckCurrent(group);
-        target.Check(true);
-        File.Delete(target.Path);
+        ManagedFiles.Delete(files, file =>
+        {
+            var target = new Destination(ManagedPath(file.Name));
+            if (current?.Name == file.Name) CheckCurrent(current);
+            else
+            {
+                if (Snapshot(file.Name) != file)
+                    throw new UserError("辞書が変更されました。一覧を再読み込みしてください。");
+                Read(file.Name);
+            }
+            return target;
+        }, removed);
     }
 }

@@ -10,8 +10,8 @@
         </DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <Button DockPanel.Dock="Right" x:Name="SaveOptions" Style="{StaticResource Primary}" Content="設定を保存" Click="Save"/>
-            <Button DockPanel.Dock="Right" Content="既定値に戻す" Margin="0,0,10,0" Click="Reset"/>
-            <Button DockPanel.Dock="Left" Content="ライセンス" Style="{StaticResource Quiet}" Click="ShowNotices" Margin="0,0,10,0"/>
+            <Button DockPanel.Dock="Right" x:Name="ResetOptions" Content="既定値に戻す" Margin="0,0,10,0" Click="Reset"/>
+            <Button DockPanel.Dock="Left" x:Name="Licenses" Content="ライセンス" Style="{StaticResource Quiet}" Click="ShowNotices" Margin="0,0,10,0"/>
             <TextBlock x:Name="VersionText" Style="{StaticResource Note}" Margin="0,0,12,0"/>
         </DockPanel>
         <TabControl x:Name="Groups" BorderBrush="{StaticResource Outline}" Background="White" Padding="0">
@@ -75,7 +75,7 @@
             <TabItem Header="個人情報の項目名称" x:Name="PersonalTab">
                 <DockPanel Margin="16,12">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <Button DockPanel.Dock="Right" Content="基本セットに戻す" Click="RestoreNames" Style="{StaticResource Quiet}" Margin="8,0,0,0"/>
+                        <Button DockPanel.Dock="Right" x:Name="RestoreDefaults" Content="基本セットに戻す" Click="RestoreNames" Style="{StaticResource Quiet}" Margin="8,0,0,0"/>
                         <Button DockPanel.Dock="Right" x:Name="ExportNames" Content="エクスポート…" Click="Export" Margin="6,0,0,0"/>
                         <Button DockPanel.Dock="Right" x:Name="ImportNames" Content="インポート…" Click="Import"/>
                         <TextBlock Text="よくある個人情報の項目名称" Style="{StaticResource Heading}"/>
@@ -111,7 +111,7 @@
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                                 <StackPanel>
                                     <DockPanel>
-                                        <Button Style="{StaticResource Quiet}" DockPanel.Dock="Right" Click="NewName" Content="入力をクリア" FontSize="12" Padding="5,2" MinHeight="26"/>
+                                        <Button Style="{StaticResource Quiet}" DockPanel.Dock="Right" Click="NewName" x:Name="ClearName" Content="入力をクリア" FontSize="12" Padding="5,2" MinHeight="26"/>
                                         <TextBlock x:Name="EditTitle" FontWeight="SemiBold" VerticalAlignment="Center" Text="新しい項目"/>
                                     </DockPanel>
                                     <TextBlock Text="項目名" Style="{StaticResource FieldLabel}" Margin="0,6,0,4"/>

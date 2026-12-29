@@ -55,6 +55,7 @@ public partial class MainWindow
         OptionsPanel.ShowFallback(_settings, _profile);
         _work.LibraryFolderChanged();
         _library = new([], 0);
+        _groupFiles.Clear();
         ClearGroup();
         Groups.ItemsSource = null;
         DictionaryPanel.Populate([]);

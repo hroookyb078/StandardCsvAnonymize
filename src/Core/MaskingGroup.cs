@@ -78,27 +78,41 @@ public sealed record MaskingGroup(int SchemaVersion, string Name, DateTimeOffset
         return Updated(entries);
     }
 
-    public MaskingGroup EditEntries(IReadOnlyCollection<GroupEntry> originals, RuleEdit edit)
+    private static HashSet<GroupEntry> Selection(IReadOnlyCollection<GroupEntry> originals)
     {
         var selected = originals.ToHashSet();
         if (selected.Count == 0 || selected.Count != originals.Count)
-            throw new UserError("編集する項目を選び直してください。");
+            throw new UserError("対象の項目を選び直してください。");
+        return selected;
+    }
+
+    public MaskingGroup EditEntries(IReadOnlyCollection<GroupEntry> originals, RuleEdit edit, HeaderMatch? match = null)
+    {
+        var selected = Selection(originals);
         var entries = Entries.ToArray();
         for (int i = 0; i < entries.Length; i++)
         {
             var original = entries[i];
             if (!selected.Remove(original)) continue;
             var rule = edit.Apply(original.ToRule());
-            entries[i] = original with { Method = rule.Method, Parameters = rule.Parameters, Reason = rule.Reason };
+            entries[i] = original with
+            {
+                Match = match ?? original.Match,
+                Method = rule.Method, Parameters = rule.Parameters, Reason = rule.Reason
+            };
         }
         if (selected.Count > 0) throw new UserError("編集対象が変更されました。辞書を選び直してください。");
         return Updated(entries);
     }
 
-    public MaskingGroup RemoveEntry(GroupEntry original)
+    public MaskingGroup RemoveEntry(GroupEntry original) => RemoveEntries([original]);
+
+    public MaskingGroup RemoveEntries(IReadOnlyCollection<GroupEntry> originals)
     {
-        int index = IndexOf(original);
-        return Updated(Entries.Where((_, i) => i != index).ToArray());
+        var selected = Selection(originals);
+        var remaining = Entries.Where(entry => !selected.Remove(entry)).ToArray();
+        if (selected.Count != 0) throw new UserError("削除対象が変更されました。辞書を選び直してください。");
+        return Updated(remaining);
     }
 
     // Batch decisions cover this operation only, including earlier individual choices.

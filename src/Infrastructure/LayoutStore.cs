@@ -8,6 +8,8 @@ public sealed class LayoutStore(string folder)
 {
     private string FileName(Guid id) => Path.Combine(folder, $"{id:N}.layout.json");
 
+    public string ManagedPath(Guid id) => ManagedFiles.ExistingJson(folder, FileName(id));
+
     public static Layout Import(string path)
     {
         var layout = JsonFiles.Read<Layout>(path);
@@ -79,11 +81,15 @@ public sealed class LayoutStore(string folder)
         JsonFiles.Write(target, layout, previous != null);
     }
 
-    public void Delete(Layout layout)
+    public void Delete(Layout layout) => DeleteMany([layout], _ => { });
+
+    public void DeleteMany(IReadOnlyList<Layout> layouts, Action<Layout> removed)
     {
         using var handle = Acquire();
-        var target = GetCurrent(layout);
-        target.Check(true);
-        File.Delete(target.Path);
+        ManagedFiles.Delete(layouts, layout =>
+        {
+            ManagedPath(layout.Id);
+            return GetCurrent(layout);
+        }, removed);
     }
 }

@@ -33,6 +33,9 @@ public partial class MainWindow : Window
         _settings = _profile.Defaults;
         _dialogs = dialogs ?? new Dialogs(this, () => _library.Layouts);
         InitializeComponent();
+        SetTabOrder(false);
+        foreach (var table in new DataGrid[] { Fields, LibraryPanel.Columns, DictionaryPanel.Entries, OptionsPanel.Names })
+            table.PreviewKeyDown += GridTab;
         Folders.Dialogs = _dialogs;
         Folders.Storage = _storage;
         Folders.Failed += Warn;
@@ -75,6 +78,8 @@ public partial class MainWindow : Window
         LibraryPanel.RenameRequested += l => CopyLayout(l, true);
         LibraryPanel.ExportRequested += ExportLayout;
         LibraryPanel.DeleteRequested += DeleteLayout;
+        LibraryPanel.List.FileRequested += FileCommand;
+        DictionaryPanel.List.FileRequested += FileCommand;
         LibraryPanel.RefreshRequested += RefreshLibrary;
         LibraryPanel.ImportRequested += ImportLayout;
         DictionaryPanel.SelectionRequested += name => Groups.SelectedValue = name;
@@ -83,7 +88,7 @@ public partial class MainWindow : Window
         DictionaryPanel.WorkButton.Click += (_, _) => WorkTab.IsChecked = true;
         DictionaryPanel.CopyButton.Click += CopyGroup;
         DictionaryPanel.RenameButton.Click += CopyGroup;
-        DictionaryPanel.DeleteButton.Click += DeleteGroup;
+        DictionaryPanel.DeleteRequested += DeleteGroup;
         DictionaryPanel.Session = _work.Key;
         DictionaryPanel.ConfirmDiscard = () => Confirm("保存していない辞書項目があります。入力を破棄して続けますか？", "辞書の項目を編集中");
         DictionaryPanel.EntryEditor.SaveRequested += SaveDictionaryEntry;
@@ -226,7 +231,11 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.F1) Help(sender, e);
+        if (e.Key == Key.F6 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            if (!e.IsRepeat) ToggleTabOrder(sender, e);
+        }
+        else if (e.Key == Key.F1) Help(sender, e);
         else if (LibraryTab.IsChecked == true && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
             LibraryPanel.RequestSave();
         else if (DictionaryTab.IsChecked == true && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
@@ -275,6 +284,7 @@ public partial class MainWindow : Window
             DictionaryTab.IsChecked = true;
             return;
         }
+        if (DictionaryPanel.IsVisible && DictionaryTab.IsChecked != true) DictionaryPanel.EntryEditor.ClearTrials();
         WorkPage.Visibility = Show(WorkTab.IsChecked == true);
         LibraryPanel.Visibility = Show(LibraryTab.IsChecked == true);
         DictionaryPanel.Visibility = Show(DictionaryTab.IsChecked == true);

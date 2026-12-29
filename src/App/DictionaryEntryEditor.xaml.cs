@@ -10,6 +10,11 @@ public partial class DictionaryEntryEditor : UserControl
     private HashSet<(HeaderMatch, string)> _conditions = [];
     private bool _loading;
     private int _revision;
+    private int _valueRevision;
+    private readonly HashSet<HeaderMatch> _blockedMatches = [];
+    private HeaderMatch? _commonMatch;
+    private bool _duplicateTerms;
+    private HeaderMatch? BatchMatch => BatchMatchChoice.SelectedValue is HeaderMatch m && Enum.IsDefined(m) ? m : null;
     internal MaskingGroup? Group { get; private set; }
     internal GroupEntry? Original { get; private set; }
     private GroupEntry[] _batch = [];
@@ -18,7 +23,7 @@ public partial class DictionaryEntryEditor : UserControl
     internal event Action? DraftChanged;
     internal event Action? Canceled;
     internal event Action<GroupEntry>? SaveRequested;
-    internal event Action<GroupEntry[], RuleEdit>? BatchSaveRequested;
+    internal event Action<GroupEntry[], RuleEdit, HeaderMatch?>? BatchSaveRequested;
 
     public DictionaryEntryEditor()
     {
@@ -31,14 +36,24 @@ public partial class DictionaryEntryEditor : UserControl
             e.Handled = true;
             Canceled?.Invoke();
         };
-        MatchChoice.ItemsSource = Enum.GetValues<HeaderMatch>().Select(m => new Choice<HeaderMatch>(m, m.Caption()));
+        var matches = Enum.GetValues<HeaderMatch>().Select(m => new Choice<HeaderMatch>(m, m.Caption())).ToArray();
+        MatchChoice.ItemsSource = matches;
+        BatchMatchChoice.ItemsSource = matches.Prepend(new Choice<HeaderMatch>((HeaderMatch)(-1), "変更しない"));
+        BatchMatchChoice.SelectionChanged += (_, _) => Refresh();
         Term.TextChanged += (_, _) => Refresh();
         MatchChoice.SelectionChanged += (_, _) => Refresh();
         Editor.DraftChanged += Refresh;
-        Example.TextChanged += (_, _) => Refresh();
+        Example.TextChanged += (_, _) => RefreshCondition();
+        ValueExample.TextChanged += (_, _) => RefreshConversion();
+        ValueExample.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+            e.Handled = true;
+            if (TryMethod.IsEnabled) TryConversion(TryMethod, e);
+        };
         Example.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != Key.Enter) return;
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
             e.Handled = true;
             if (TryMatch.IsEnabled) TryCondition(TryMatch, e);
         };
@@ -49,6 +64,7 @@ public partial class DictionaryEntryEditor : UserControl
         _loading = true;
         _batch = [];
         ConditionFields.Visibility = TryPanel.Visibility = Visibility.Visible;
+        BatchCondition.Visibility = Visibility.Collapsed;
         if (!ReferenceEquals(Group, group) || _conditions.Count != group.Entries.Length)
             _conditions = group.Entries.Select(e => (e.Match, e.Header)).ToHashSet();
         Group = group;
@@ -56,7 +72,7 @@ public partial class DictionaryEntryEditor : UserControl
         Heading.Text = original == null ? "項目を追加" : "項目を編集";
         Save.Content = original == null ? "追加して保存" : "変更を保存";
         Term.Text = original?.Header ?? "";
-        Example.Clear();
+        ClearTrials();
         MatchChoice.SelectedValue = original?.Match ?? HeaderMatch.Exact;
         Editor.EditSavedRule(original?.ToRule() ?? Rule.Unset, key);
         _loading = false;
@@ -72,11 +88,20 @@ public partial class DictionaryEntryEditor : UserControl
         Group = group;
         Original = null;
         _batch = originals;
+        BatchCondition.Visibility = Visibility.Visible;
+        BatchMatchChoice.SelectedIndex = 0;
+        var selected = originals.ToHashSet();
+        var terms = originals.Select(e => e.Header).ToHashSet(StringComparer.Ordinal);
+        _commonMatch = originals.All(e => e.Match == originals[0].Match) ? originals[0].Match : null;
+        _duplicateTerms = terms.Count != originals.Length;
+        _blockedMatches.Clear();
+        foreach (var entry in group.Entries)
+            if (terms.Contains(entry.Header) && !selected.Contains(entry)) _blockedMatches.Add(entry.Match);
         Heading.Text = "一括編集";
         Save.Content = $"{originals.Length:N0} 項目を保存";
         ConditionFields.Visibility = TryPanel.Visibility = Visibility.Collapsed;
         Term.Clear();
-        Example.Clear();
+        ClearTrials();
         Editor.EditSavedRules(originals.Select(e => e.ToRule()).ToArray(), key);
         _loading = false;
         Visibility = Visibility.Visible;
@@ -87,14 +112,12 @@ public partial class DictionaryEntryEditor : UserControl
     internal void End()
     {
         if (Group == null) return;
-        _revision++;
         _loading = true;
         Group = null;
         Original = null;
         _batch = [];
         _conditions.Clear();
-        Example.Clear();
-        Result.Text = "";
+        ClearTrials();
         Term.Clear();
         Editor.EditSavedRule(Rule.Unset, Editor.Session);
         _loading = false;
@@ -108,7 +131,7 @@ public partial class DictionaryEntryEditor : UserControl
         Scroll.ScrollToTop();
         if (IsBatch)
         {
-            Editor.Methods.Focus();
+            BatchMatchChoice.Focus();
             return;
         }
         Term.Focus();
@@ -135,30 +158,105 @@ public partial class DictionaryEntryEditor : UserControl
         return null;
     }
 
+    private string? BatchError()
+    {
+        if (BatchMatch is { } match)
+        {
+            if (_duplicateTerms) return "選択した項目に同じ語句があります。語句ごとに 1 項目だけ選んでください。";
+            if (_blockedMatches.Contains(match)) return "同じ語句と一致方法が選択外の項目にあります。重複する項目を確認してください。";
+        }
+        return Editor.ValidationError;
+    }
+
     private void Refresh()
     {
         if (_loading || Group == null) return;
-        _revision++;
-        Result.Text = "";
         var draft = Draft();
-        MatchHelp.Text = IsBatch ? $"{_batch.Length:N0} 項目を選択中　語句・一致方法は維持" : draft.Match switch
+        MatchHelp.Text = IsBatch ? $"{_batch.Length:N0} 項目を選択中　語句は維持" +
+            (BatchMatch == null ? $"（現在の一致方法は{_commonMatch?.Caption() ?? "混在"}）" : "") : draft.Match switch
         {
             HeaderMatch.Prefix => "この語句で始まるヘッダーに適用します。",
             HeaderMatch.Suffix => "この語句で終わるヘッダーに適用します。",
             HeaderMatch.Contains => "この語句を含むヘッダーに適用します。",
             _ => "この語句と同じヘッダーだけに適用します。"
         };
-        string? error = IsBatch ? Editor.ValidationError : ValidateEntry(draft);
-        HasDraft = IsBatch ? Editor.SavedChanges : Original == null
+        string? error = IsBatch ? BatchError() : ValidateEntry(draft);
+        HasDraft = IsBatch ? Editor.SavedChanges || BatchMatch != null && BatchMatch != _commonMatch : Original == null
             ? draft.Header.Length != 0 || draft.Match != HeaderMatch.Exact || draft.ToRule() != Rule.Unset
             : draft != Original;
         ChangedLabel.Visibility = HasDraft ? Visibility.Visible : Visibility.Collapsed;
         Save.IsEnabled = error == null && HasDraft;
         Save.ToolTip = error ?? (!HasDraft ? "変更はありません。" : "辞書に保存します（Ctrl+S）");
-        TryMatch.IsEnabled = !IsBatch && error == null && Layout.IsValidHeader(Example.Text);
+        RefreshCondition();
+        RefreshConversion();
         Message.Text = error ?? (draft.Method == Method.Keep ? "「保持」は元の値をそのまま出力します。" : "");
         Message.Visibility = Message.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         DraftChanged?.Invoke();
+    }
+
+    internal void ClearTrials()
+    {
+        _revision++;
+        _valueRevision++;
+        Example.Clear();
+        ValueExample.Clear();
+        Result.Text = MethodResult.Text = "";
+        if (!_loading && Group != null)
+        {
+            RefreshCondition();
+            RefreshConversion();
+        }
+    }
+
+    private void RefreshCondition()
+    {
+        if (_loading || Group == null) return;
+        _revision++;
+        Result.Text = "";
+        if (Editor.ContainsSessionKey(Example.Text))
+        {
+            Example.Clear();
+            TryMatch.IsEnabled = false;
+            Result.Text = "秘密鍵を試行欄に入力しないでください。";
+            return;
+        }
+        TryMatch.IsEnabled = !IsBatch && ValidateEntry(Draft()) == null && Layout.IsValidHeader(Example.Text);
+    }
+
+    private void RefreshConversion()
+    {
+        if (_loading || Group == null) return;
+        _valueRevision++;
+        MethodResult.Text = "";
+        bool pastedKey = Editor.ContainsSessionKey(ValueExample.Text);
+        if (pastedKey) ValueExample.Clear();
+        string? error = pastedKey ? "秘密鍵を試行欄に入力しないでください。" :
+            Editor.ValidationError ?? (Editor.CurrentRule.Method == Method.Unset ? "処理方法を選択してください。" : null);
+        TryMethod.IsEnabled = error == null;
+        TryMethod.ToolTip = error ?? "現在の処理方法で変換します（Enter）。辞書や CSV は変更しません。";
+        if (pastedKey) MethodResult.Text = error;
+    }
+
+    private async void TryConversion(object sender, RoutedEventArgs e)
+    {
+        if (Group == null || !TryMethod.IsEnabled) return;
+        int revision = _valueRevision;
+        var rule = Editor.CurrentRule;
+        var input = ValueExample.Text;
+        var key = Editor.Session;
+        TryMethod.IsEnabled = false;
+        string result;
+        try
+        {
+            // Use the CSV transformation, including its empty-value policy and in-memory session key.
+            var value = await Task.Run(() => rule.Compile(key)(input));
+            result = "変換後　" + Labels.Cell(value);
+        }
+        catch (Exception ex) { result = MainWindow.Explain(ex); }
+        if (revision != _valueRevision) return;
+        TryMethod.IsEnabled = true;
+        MethodResult.Text = result;
+        MethodResult.BringIntoView();
     }
 
     internal void Failure(string text)
@@ -170,7 +268,7 @@ public partial class DictionaryEntryEditor : UserControl
     internal void RequestSave()
     {
         if (Group == null || !Save.IsEnabled) return;
-        if (IsBatch) BatchSaveRequested?.Invoke(_batch, Editor.SavedEdit);
+        if (IsBatch) BatchSaveRequested?.Invoke(_batch, Editor.SavedEdit, BatchMatch);
         else SaveRequested?.Invoke(Draft());
     }
 

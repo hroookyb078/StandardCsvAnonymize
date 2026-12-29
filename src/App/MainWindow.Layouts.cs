@@ -100,13 +100,14 @@ public partial class MainWindow
         });
     }
 
-    private bool ConfirmBatch(string target, int count, RuleEdit edit)
+    private bool ConfirmBatch(string target, int count, RuleEdit edit, HeaderMatch? match = null)
     {
         if (count < 2) return true;
         string method = edit.ApplyMethod ? edit.Value.Method.Caption() : "項目ごとの処理を維持";
         string reason = !edit.ApplyReason ? "各項目の理由を維持" : edit.Value.Reason == null ? "消去" : "同じ理由に変更";
         string keep = edit.ApplyMethod && edit.Value.Method == Method.Keep ? "\n「保持」は元の値をそのまま出力します。" : "";
-        return Confirm($"{target}の選択した {count:N0} 項目を一括保存しますか？\n" +
+        string condition = match == null ? "" : $"一致方法　{match.Value.Caption()}（語句は維持）\n";
+        return Confirm($"{target}の選択した {count:N0} 項目を一括保存しますか？\n{condition}" +
             $"処理方法　{method}\n設定の理由　{reason}{keep}\n開いている CSV の列設定は変更しません。", "一括編集の確認");
     }
 
@@ -154,19 +155,6 @@ public partial class MainWindow
             if (rename && _work.Active?.Id == original.Id) _work.Renamed(layout);
             Status.Text = rename ? "名前を変更しました。" : "レイアウトを複製しました。";
             await LoadLibrary(layout.Id);
-        });
-    }
-
-    private async void DeleteLayout(Layout layout)
-    {
-        if (!Confirm($"「{layout.Name}」を削除しますか？\nこの操作は取り消せません。", "レイアウトの削除")) return;
-        await Execute("削除中", async (_, _) =>
-        {
-            var store = Store;
-            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Delete(layout));
-            if (_work.Active?.Id == layout.Id) _work.Attach(null);
-            Status.Text = "レイアウトを削除しました。";
-            await LoadLibrary();
         });
     }
 

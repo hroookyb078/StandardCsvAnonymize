@@ -68,7 +68,10 @@ public partial class MainWindow
         {
             Groups.ItemsSource = null;
             DictionaryPanel.Populate([]);
-            var names = await _storage.ReadAsync(_settings.LayoutFolder, store.Names);
+            _groupFiles.Clear();
+            var files = await _storage.ReadAsync(_settings.LayoutFolder, store.Catalog);
+            _groupFiles = files.ToDictionary(f => f.Name, StringComparer.Ordinal);
+            var names = files.Select(f => f.Name).ToArray();
             DictionaryPanel.Populate(names);
             Groups.ItemsSource = new[] { new Choice<string>("", names.Length == 0 ? "未登録" : "選択なし") }
                 .Concat(names.Select(n => new Choice<string>(n, n))).ToArray();
@@ -158,32 +161,18 @@ public partial class MainWindow
         });
     }
 
-    private async void DeleteGroup(object sender, RoutedEventArgs e)
-    {
-        if (CurrentGroup is not { } group ||
-            !Confirm($"辞書「{group.Name}」と登録済みの {group.Entries.Length:N0} 項目を削除しますか？\n" +
-                "この操作は取り消せません。現在の CSV の列設定は変更しません。", "辞書を削除")) return;
-        await Execute("辞書を削除中", async (_, _) =>
-        {
-            var store = GroupFiles;
-            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Delete(group));
-            _work.DictionaryRemoved(group.Name);
-            await PopulateGroups();
-            Status.Text = "辞書を削除しました。現在の列設定は変更していません。";
-        });
-    }
-
     private void SaveDictionaryEntry(GroupEntry entry)
     {
         var original = DictionaryPanel.EntryEditor.Original;
         SaveDictionaryRules([entry], group => group.SaveEntry(entry, original), original == null);
     }
 
-    private void SaveDictionaryBatch(GroupEntry[] originals, RuleEdit edit)
+    private void SaveDictionaryBatch(GroupEntry[] originals, RuleEdit edit, HeaderMatch? match)
     {
         if (CurrentGroup is { } current && ReferenceEquals(current, DictionaryPanel.EntryEditor.Group) &&
-            !ConfirmBatch($"辞書「{current.Name}」", originals.Length, edit)) return;
-        SaveDictionaryRules(originals, group => group.EditEntries(originals, edit), false);
+            !ConfirmBatch($"辞書「{current.Name}」", originals.Length, edit, match)) return;
+        var targets = match == null ? originals : originals.Select(e => e with { Match = match.Value }).ToArray();
+        SaveDictionaryRules(targets, group => group.EditEntries(originals, edit, match), false);
     }
 
     private async void SaveDictionaryRules(GroupEntry[] targets, Func<MaskingGroup, MaskingGroup> apply, bool adding)
@@ -198,12 +187,13 @@ public partial class MainWindow
         await Execute("辞書の項目を保存中", async (_, _) =>
         {
             var store = GroupFiles;
-            var updated = await _storage.WriteAsync(_settings.LayoutFolder, () =>
+            var (updated, snapshot) = await _storage.WriteAsync(_settings.LayoutFolder, () =>
             {
                 var result = apply(group);
                 store.Save(result, group);
-                return result;
+                return (result, store.Snapshot(result.Name));
             });
+            _groupFiles[updated.Name] = snapshot;
             CurrentGroup = updated;
             _work.DictionaryChanged(updated);
             DictionaryPanel.SelectSaved(updated, targets);
@@ -215,17 +205,25 @@ public partial class MainWindow
 
     private async void RemoveGroupEntry(object sender, RoutedEventArgs e)
     {
-        if (CurrentGroup is not { } group || DictionaryPanel.SelectedEntry is not { } entry ||
-            !Confirm($"辞書「{group.Name}」から{entry.ConditionLabel()}の設定を削除しますか？\n" +
+        var entries = DictionaryPanel.SelectedEntries;
+        if (CurrentGroup is not { } group || entries.Length == 0 || DictionaryPanel.HasDraft ||
+            !ReferenceEquals(group, DictionaryPanel.EntryEditor.Group)) return;
+        string targets = DeletionSummary(entries.Select(e => e.ConditionLabel()).ToArray());
+        if (!Confirm($"辞書「{group.Name}」から選択した {entries.Length:N0} 項目を削除しますか？\n{targets}\n\n" +
                 "この操作は取り消せません。現在の CSV の列設定は変更しません。", "辞書の項目を削除")) return;
         await Execute("辞書を更新中", async (_, _) =>
         {
             var store = GroupFiles;
-            var updated = group.RemoveEntry(entry);
-            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(updated, group));
+            var (updated, snapshot) = await _storage.WriteAsync(_settings.LayoutFolder, () =>
+            {
+                var result = group.RemoveEntries(entries);
+                store.Save(result, group);
+                return (result, store.Snapshot(result.Name));
+            });
+            _groupFiles[updated.Name] = snapshot;
             _work.DictionaryChanged(updated);
             CurrentGroup = updated;
-            Status.Text = "辞書から項目を削除しました。現在の列設定は変更していません。";
+            Status.Text = $"辞書から {entries.Length:N0} 項目を削除しました。現在の列設定は変更していません。";
         });
     }
 
@@ -307,7 +305,11 @@ public partial class MainWindow
                 "前方・後方・部分一致の設定は変更しません。\n" +
                 scope + "\nヘッダー・固定値・設定の理由に個人情報や秘密鍵がないことを確認しましたか？",
                 "辞書更新")) return;
-            await _storage.WriteAsync(_settings.LayoutFolder, () => store.Save(updated, group));
+            _groupFiles[updated.Name] = await _storage.WriteAsync(_settings.LayoutFolder, () =>
+            {
+                store.Save(updated, group);
+                return store.Snapshot(updated.Name);
+            });
             CurrentGroup = updated;
             _work.GroupSaved(updated);
             Status.Text = (maskedOnly ? "マスキングのみ辞書に保存しました。" : "辞書を保存しました。") +

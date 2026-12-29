@@ -26,6 +26,8 @@ public partial class DictionaryPage : UserControl
     internal bool HasDraft => EntryEditor.HasDraft;
 
     internal event Action<string>? SelectionRequested;
+    internal event Action<string[]>? DeleteRequested;
+    internal GroupEntry[] SelectedEntries => _selection.Select(v => v.Entry).ToArray();
     internal GroupEntry? SelectedEntry => _selection.Length == 1 ? _selection[0].Entry : null;
 
     public DictionaryPage()
@@ -34,6 +36,9 @@ public partial class DictionaryPage : UserControl
         ManagementPanes.Configure(Panes, NamesSplitter, EditorSplitter);
         FilterBar.ConfigureManagement(Search, Entries, dictionary: true);
         FilterBar.Changed += () => { if (!HasDraft) ShowEntries(); };
+        List.DeleteRequested += DeleteSelection;
+        DeleteButton.Click += (_, _) => DeleteSelection();
+        SelectedFiles.RemoveFiles.Click += (_, _) => DeleteSelection();
         AddEntry.Click += (_, _) => StartAdding();
         EditEntry.Click += (_, _) => FocusEntry();
         EntryEditor.Canceled += () => { RevertEntry(); Entries.Focus(); };
@@ -52,7 +57,7 @@ public partial class DictionaryPage : UserControl
     {
         if (ReferenceEquals(_current, group))
         {
-            if (group == null && List.SelectedItem != null) List.SelectedItem = null;
+            if (group == null && List.SelectedItems.Count == 1) SyncSelection();
             return;
         }
         if (_current?.Name != group?.Name || group?.Entries.Length < _current?.Entries.Length)
@@ -87,7 +92,9 @@ public partial class DictionaryPage : UserControl
     private void ShowNames()
     {
         var names = _names.Where(n => n.Contains(Find.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
-        List.ItemsSource = names;
+        _syncing = true;
+        try { List.ItemsSource = names; }
+        finally { _syncing = false; }
         Count.Text = $"{names.Length:N0} / {_names.Length:N0} 件の辞書";
         NoNames.Text = _names.Length == 0 ? "まだ辞書がありません" : "該当する辞書がありません";
         NoNames.Visibility = names.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -96,17 +103,23 @@ public partial class DictionaryPage : UserControl
 
     internal void SyncSelection()
     {
+        var name = _current != null && List.Items.Contains(_current.Name) ? _current.Name : null;
         _syncing = true;
-        try
-        {
-            List.SelectedItem = _current != null && List.Items.Contains(_current.Name) ? _current.Name : null;
-            if (List.SelectedItem != null) List.ScrollIntoView(List.SelectedItem);
-        }
+        try { List.SelectOnly(name); }
         finally { _syncing = false; }
-        // Filtering does not switch the active dictionary. Hide actions on a filtered-out selection.
-        Details.Visibility = List.SelectedItem == null ? Visibility.Collapsed : Visibility.Visible;
-        Intro.Visibility = List.SelectedItem == null ? Visibility.Visible : Visibility.Collapsed;
-        if (List.SelectedItem == null && !HasDraft)
+        // WPF finishes updating SelectedItems only after a cancelled SelectionChanged returns.
+        ShowFileSelection(name == null ? [] : [name]);
+    }
+
+    private void ShowFileSelection(string[] selected)
+    {
+        SelectedFiles.Display("辞書", selected);
+        FileDetails.Visibility = FileEditor.Visibility = EditorSplitter.Visibility =
+            selected.Length > 1 ? Visibility.Collapsed : Visibility.Visible;
+        // Filtering or selecting several files does not switch the CSV dictionary.
+        Details.Visibility = selected.Length == 1 ? Visibility.Visible : Visibility.Collapsed;
+        Intro.Visibility = selected.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (selected.Length != 1 && !HasDraft)
         {
             ClearRow();
             EntryEditor.End();
@@ -118,7 +131,17 @@ public partial class DictionaryPage : UserControl
 
     private void Choose(object sender, SelectionChangedEventArgs e)
     {
-        if (!_syncing && List.SelectedItem is string name) SelectionRequested?.Invoke(name);
+        if (_syncing) return;
+        if (!MayLeave()) { SyncSelection(); return; }
+        var selected = List.SelectedItems.Cast<string>().ToArray();
+        if (selected.Length > 1 || selected.FirstOrDefault() == _current?.Name) ShowFileSelection(selected);
+        else SelectionRequested?.Invoke(selected.FirstOrDefault() ?? "");
+    }
+
+    private void DeleteSelection()
+    {
+        if (HasDraft || List.SelectedItems.Count == 0) return;
+        DeleteRequested?.Invoke(List.SelectedItems.Cast<string>().ToArray());
     }
 
     internal bool Shortcut(Key key, ModifierKeys modifiers) =>
@@ -147,8 +170,10 @@ public partial class DictionaryPage : UserControl
 
     private void UpdateSelection()
     {
+        List.Editing = HasDraft;
         EditEntry.IsEnabled = _selection.Length > 0;
-        RemoveEntry.IsEnabled = SelectedEntry != null && !HasDraft;
+        RemoveEntry.IsEnabled = _selection.Length > 0 && !HasDraft;
+        RemoveEntry.Content = _selection.Length > 1 ? "一括削除" : "削除";
         FilterBar.IsEnabled = !HasDraft;
         FilterBar.ShowCount(FilteredCount, Entries.Items.Count, _current?.Entries.Length ?? 0, _selection.Length);
         bool editing = EntryEditor.Group != null;
@@ -222,6 +247,12 @@ public partial class DictionaryPage : UserControl
 
     private void EntryKey(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && RemoveEntry.IsEnabled)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) RemoveEntry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            return;
+        }
         if (e.Key is not (Key.Enter or Key.F2) || Keyboard.Modifiers != ModifierKeys.None || _selection.Length == 0) return;
         e.Handled = true;
         FocusEntry();

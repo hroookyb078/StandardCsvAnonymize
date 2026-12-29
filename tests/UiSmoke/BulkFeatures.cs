@@ -251,9 +251,9 @@ internal static partial class Program
         Click(filters.SelectVisible);
         await render("dictionary-bulk-mixed", w);
         KeyDown(entries, Key.Enter, Keyboard.PreviewKeyDownEvent);
-        Check(entries.SelectedItems.Count == 3 && panel.SelectedEntry == null && !panel.RemoveEntry.IsEnabled &&
+        Check(entries.SelectedItems.Count == 3 && panel.SelectedEntry == null && panel.RemoveEntry.IsEnabled && editor.BatchCondition.IsVisible &&
             editor.IsBatch && !editor.ConditionFields.IsVisible && !editor.TryPanel.IsVisible &&
-            editor.Editor.Methods.SelectedIndex == -1 && !editor.HasDraft, "Batch hides single-entry tools and prevents deletion");
+            editor.Editor.Methods.SelectedIndex == -1 && !editor.HasDraft, "Batch permits removal and match editing, with single-entry tools hidden");
         editor.Editor.Reason.Text = "確認済み";
         Check(editor.Save.IsEnabled && !filters.IsEnabled, "Allow reason-only on mixed processing methods");
         dialogs.Accept = false;

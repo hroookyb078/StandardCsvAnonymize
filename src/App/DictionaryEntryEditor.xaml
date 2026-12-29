@@ -2,13 +2,13 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:StandardCsvAnonymize.App">
-    <DockPanel>
+    <DockPanel KeyboardNavigation.TabNavigation="Local">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
             <TextBlock x:Name="ChangedLabel" Style="{StaticResource Note}" DockPanel.Dock="Right"
                        Foreground="{StaticResource Alert}" Text="● 未保存" Visibility="Collapsed"/>
             <TextBlock x:Name="Heading" Style="{StaticResource Heading}" Text="項目を編集"/>
         </DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
             <TextBlock x:Name="Message" Style="{StaticResource Note}" Foreground="{StaticResource Alert}"
                        Margin="0,0,0,6" AutomationProperties.LiveSetting="Polite"/>
             <Grid>
@@ -21,7 +21,7 @@
                         ToolTipService.ShowOnDisabled="True"/>
             </Grid>
         </StackPanel>
-        <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <ScrollViewer x:Name="Scroll" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="0,0,6,0">
                 <Grid x:Name="ConditionFields">
                     <Grid.ColumnDefinitions>
@@ -38,19 +38,39 @@
                         <ComboBox x:Name="MatchChoice" SelectedValuePath="Value" AutomationProperties.Name="一致方法"/>
                     </StackPanel>
                 </Grid>
+                <DockPanel x:Name="BatchCondition" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="一致方法" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="BatchMatchChoice" SelectedValuePath="Value" AutomationProperties.Name="一致方法を一括変更"
+                              ToolTip="語句はそのままで、選択した全項目の一致方法を変更します。"/>
+                </DockPanel>
                 <TextBlock x:Name="MatchHelp" Style="{StaticResource Note}" Margin="0,5,0,2"
                            ToolTip="英字の大小、全角・半角、空白を区別します。"/>
                 <app:RuleEditor x:Name="Editor"/>
                 <Border x:Name="TryPanel" Background="{StaticResource Canvas}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource FieldLabel}" Text="照合を試す（保存されません）" Margin="0,0,0,6"/>
-                        <DockPanel>
-                            <Button x:Name="TryMatch" DockPanel.Dock="Right" Content="照合" Click="TryCondition" Margin="6,0,0,0"
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="ヘッダ名称の照合を試す" Margin="0,0,0,6"/>
+                        <DockPanel KeyboardNavigation.TabNavigation="Local">
+                            <Button x:Name="TryMatch" TabIndex="1" IsTabStop="False" DockPanel.Dock="Right" Content="照合" Click="TryCondition" Margin="6,0,0,0"
                                     ToolTip="仮のヘッダーで、編集中の項目を含む辞書の適用結果を確認します"/>
-                            <TextBox x:Name="Example" AutomationProperties.Name="照合用のヘッダー" IsUndoEnabled="False"
+                            <TextBox x:Name="Example" TabIndex="0" AutomationProperties.Name="照合用のヘッダー" IsUndoEnabled="False" MaxLength="1024" ToolTip="架空のヘッダーを入力して Enter で照合します。保存されません。"
                                      TextWrapping="Wrap" MaxLines="2" VerticalScrollBarVisibility="Auto"/>
                         </DockPanel>
                         <TextBlock x:Name="Result" Style="{StaticResource Note}" Margin="0,5,0,0"
+                                   Foreground="{StaticResource Accent}" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="MethodPanel" Background="{StaticResource Canvas}" CornerRadius="6" Padding="10,8" Margin="0,7,0,0">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="処理方法を試す" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Note}" Text="架空の値を入力してください。試行内容は保存されません。" Margin="0,0,0,6"/>
+                        <DockPanel KeyboardNavigation.TabNavigation="Local">
+                            <Button x:Name="TryMethod" TabIndex="1" DockPanel.Dock="Right" Content="変換" Click="TryConversion" Margin="6,0,0,0"
+                                    IsTabStop="False" ToolTipService.ShowOnDisabled="True"/>
+                            <TextBox x:Name="ValueExample" TabIndex="0" AutomationProperties.Name="試行する値" IsUndoEnabled="False" MaxLength="4096"
+                                     TextWrapping="Wrap" MaxLines="3" VerticalScrollBarVisibility="Auto"
+                                     ToolTip="編集中の処理方法で試します。空欄でも Enter で変換できます。"/>
+                        </DockPanel>
+                        <TextBlock x:Name="MethodResult" Style="{StaticResource Note}" Margin="0,5,0,0" TextWrapping="Wrap"
                                    Foreground="{StaticResource Accent}" AutomationProperties.LiveSetting="Polite"/>
                     </StackPanel>
                 </Border>
